@@ -152,10 +152,29 @@ export const authService = {
     async refresh({ refresh_token }) {
         const { data, error } = await createAnonClient().auth.refreshSession({ refresh_token });
 
-        if (error || !data?.session) {
-            throw error
-                ? mapAuthError(error)
-                : new UnauthorizedError('Session expired. Please log in again.', ERROR_CODES.INVALID_TOKEN);
+        if (error) {
+            const status = error.status ?? 400;
+            const isTemporary =
+                status >= 500 ||
+                status === 429 ||
+                error.code === 'over_request_rate_limit' ||
+                error.name === 'AuthRetryableFetchError';
+
+            // Outages and rate limits keep their own error type; every other
+            // failure means the refresh token is unusable, so the user must log in again.
+            if (isTemporary) throw mapAuthError(error);
+
+            throw new UnauthorizedError(
+                'Session expired. Please log in again.',
+                ERROR_CODES.INVALID_TOKEN
+            );
+        }
+
+        if (!data?.session) {
+            throw new UnauthorizedError(
+                'Session expired. Please log in again.',
+                ERROR_CODES.INVALID_TOKEN
+            );
         }
 
         const db = createUserClient(data.session.access_token);
@@ -167,7 +186,6 @@ export const authService = {
             session: toSession(data.session),
         };
     },
-
     /** Revokes only the current session. Logging out never fails for the user. */
     async logout(accessToken) {
         const { error } = await supabaseAdmin.auth.admin.signOut(accessToken, 'local');
