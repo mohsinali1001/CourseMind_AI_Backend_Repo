@@ -17,11 +17,22 @@ if (missing.length > 0) {
     );
 }
 
+const nodeEnv = process.env.NODE_ENV || 'development';
+const isProduction = nodeEnv === 'production';
+const isTest = nodeEnv === 'test';
+
+const defaultLogLevel = isTest ? 'silent' : isProduction ? 'info' : 'debug';
+
 export const env = Object.freeze({
-    nodeEnv: process.env.NODE_ENV || 'development',
-    isProduction: process.env.NODE_ENV === 'production',
+    nodeEnv,
+    isProduction,
+    isTest,
     port: Number(process.env.PORT) || 5000,
-    clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
+    clientUrls: (process.env.CLIENT_URL || 'http://localhost:5173')
+        .split(',')
+        .map((url) => url.trim())
+        .filter(Boolean),
+    logLevel: process.env.LOG_LEVEL || defaultLogLevel,
     supabase: Object.freeze({
         url: process.env.SUPABASE_URL,
         anonKey: process.env.SUPABASE_ANON_KEY,

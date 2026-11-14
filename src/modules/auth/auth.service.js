@@ -1,0 +1,193 @@
+import {
+    supabaseAdmin,
+    createAnonClient,
+    createUserClient,
+} from '../../config/supabase.js';
+import { logger } from '../../config/logger.js';
+import { authRepository } from './auth.repository.js';
+import { ROLES } from '../../shared/constants/roles.js';
+import { ERROR_CODES } from '../../shared/constants/errorCodes.js';
+import {
+    BadRequestError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ServiceUnavailableError,
+    TooManyRequestsError,
+    UnauthorizedError,
+    ValidationError,
+} from '../../shared/errors/index.js';
+
+function toSession(session) {
+    return {
+        access_token: session.access_token,
+        refresh_token: session.refresh_token,
+        token_type: session.token_type,
+        expires_in: session.expires_in,
+        expires_at: session.expires_at,
+    };
+}
+
+function toUser(authUser, profile) {
+    return {
+        id: authUser.id,
+        email: authUser.email,
+        full_name: profile.full_name,
+        role: profile.role,
+        avatar_url: profile.avatar_url,
+        created_at: authUser.created_at,
+    };
+}
+
+/** Translates a Supabase Auth error into one of our own AppErrors. */
+function mapAuthError(error) {
+    const status = error.status ?? 500;
+
+    switch (error.code) {
+        case 'user_already_exists':
+        case 'email_exists':
+            return new ConflictError(
+                'An account with this email already exists',
+                ERROR_CODES.EMAIL_ALREADY_REGISTERED
+            );
+        case 'weak_password':
+            return new ValidationError('Password is too weak', [
+                { location: 'body', field: 'password', message: error.message },
+            ]);
+        case 'invalid_credentials':
+            return new UnauthorizedError('Invalid email or password', ERROR_CODES.INVALID_CREDENTIALS);
+        case 'email_not_confirmed':
+            return new ForbiddenError(
+                'Please confirm your email address before logging in',
+                ERROR_CODES.EMAIL_NOT_CONFIRMED
+            );
+        case 'over_request_rate_limit':
+        case 'over_email_send_rate_limit':
+            return new TooManyRequestsError();
+        case 'refresh_token_not_found':
+        case 'refresh_token_already_used':
+        case 'session_not_found':
+        case 'session_expired':
+        case 'bad_jwt':
+            return new UnauthorizedError(
+                'Session expired. Please log in again.',
+                ERROR_CODES.INVALID_TOKEN
+            );
+        default:
+    }
+
+    if (/invalid login credentials/i.test(error.message)) {
+        return new UnauthorizedError('Invalid email or password', ERROR_CODES.INVALID_CREDENTIALS);
+    }
+    if (/already registered/i.test(error.message)) {
+        return new ConflictError(
+            'An account with this email already exists',
+            ERROR_CODES.EMAIL_ALREADY_REGISTERED
+        );
+    }
+    if (status === 429) return new TooManyRequestsError();
+    if (status >= 500 || error.name === 'AuthRetryableFetchError') {
+        return new ServiceUnavailableError('Authentication service is temporarily unavailable');
+    }
+
+    logger.warn({ code: error.code, status, message: error.message }, 'Unmapped auth error');
+    return new BadRequestError(error.message);
+}
+
+export const authService = {
+    async register({ email, password, full_name }) {
+        const { data, error } = await createAnonClient().auth.signUp({
+            email,
+            password,
+            options: { data: { full_name } },
+        });
+
+        if (error) throw mapAuthError(error);
+
+        const user = data.user;
+
+        // With "Confirm email" ON, Supabase hides duplicates by returning a user
+        // with no identities instead of an error.
+        const isDuplicate =
+            !user || (Array.isArray(user.identities) && user.identities.length === 0);
+        if (isDuplicate) {
+            throw new ConflictError(
+                'An account with this email already exists',
+                ERROR_CODES.EMAIL_ALREADY_REGISTERED
+            );
+        }
+
+        return {
+            user: {
+                id: user.id,
+                email: user.email,
+                full_name,
+                role: ROLES.USER,
+                avatar_url: null,
+                created_at: user.created_at,
+            },
+            session: data.session ? toSession(data.session) : null,
+            requires_email_confirmation: !data.session,
+        };
+    },
+
+    async login({ email, password }) {
+        const { data, error } = await createAnonClient().auth.signInWithPassword({
+            email,
+            password,
+        });
+
+        if (error) throw mapAuthError(error);
+
+        const db = createUserClient(data.session.access_token);
+        const profile = await authRepository.findProfileById(db, data.user.id);
+        if (!profile) throw new ForbiddenError('Account profile not found');
+
+        return {
+            user: toUser(data.user, profile),
+            session: toSession(data.session),
+        };
+    },
+
+    async refresh({ refresh_token }) {
+        const { data, error } = await createAnonClient().auth.refreshSession({ refresh_token });
+
+        if (error || !data?.session) {
+            throw error
+                ? mapAuthError(error)
+                : new UnauthorizedError('Session expired. Please log in again.', ERROR_CODES.INVALID_TOKEN);
+        }
+
+        const db = createUserClient(data.session.access_token);
+        const profile = await authRepository.findProfileById(db, data.user.id);
+        if (!profile) throw new ForbiddenError('Account profile not found');
+
+        return {
+            user: toUser(data.user, profile),
+            session: toSession(data.session),
+        };
+    },
+
+    /** Revokes only the current session. Logging out never fails for the user. */
+    async logout(accessToken) {
+        const { error } = await supabaseAdmin.auth.admin.signOut(accessToken, 'local');
+        if (error) {
+            logger.warn({ message: error.message }, 'Session revocation failed during logout');
+        }
+    },
+
+    getCurrentUser(user) {
+        return { ...user };
+    },
+
+    async updateProfile({ db, user }, changes) {
+        const profile = await authRepository.updateProfile(db, user.id, changes);
+        if (!profile) throw new NotFoundError('Profile not found');
+
+        return {
+            ...user,
+            full_name: profile.full_name,
+            avatar_url: profile.avatar_url,
+        };
+    },
+};

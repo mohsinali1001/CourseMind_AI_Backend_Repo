@@ -1,0 +1,18 @@
+import { Router } from 'express';
+import { adminController } from './admin.controller.js';
+import { authenticate } from '../../middleware/authenticate.js';
+import { authorize } from '../../middleware/authorize.js';
+import { validateRequest } from '../../middleware/validateRequest.js';
+import { listQuerySchema } from '../../shared/validators/common.js';
+import { ROLES } from '../../shared/constants/roles.js';
+
+const router = Router();
+
+// Every admin route requires a valid login AND the admin role.
+router.use(authenticate, authorize(ROLES.ADMIN));
+
+router.get('/stats', adminController.stats);
+router.get('/users', validateRequest({ query: listQuerySchema }), adminController.users);
+router.get('/courses', validateRequest({ query: listQuerySchema }), adminController.courses);
+
+export default router;
