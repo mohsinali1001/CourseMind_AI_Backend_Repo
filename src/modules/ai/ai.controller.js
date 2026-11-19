@@ -1,0 +1,147 @@
+
+import { aiService } from './ai.service.js';
+import { sendSuccess } from '../../shared/utils/response.js';
+
+export const aiController = {
+
+    async topicStats(req, res) {
+        const data = await aiService.getTopicStats(
+            { db: req.db, user: req.user },
+            req.validated.params.id
+        );
+
+        return sendSuccess(res, data);
+    },
+
+    async chat(req, res) {
+        const data = await aiService.chat(
+            { db: req.db, user: req.user },
+            req.validated.params.id,
+            req.validated.body
+        );
+
+        return sendSuccess(res, data);
+    },
+
+    async generateQuestions(req, res) {
+        const data = await aiService.generateQuestions(
+            { db: req.db, user: req.user },
+            req.validated.params.id,
+            req.validated.body
+        );
+
+        return sendSuccess(res, data, { status: 201 });
+    },
+
+    async listQuestions(req, res) {
+        const data = await aiService.listQuestions(
+            { db: req.db, user: req.user },
+            req.validated.params.id,
+            req.validated.body
+        );
+
+        return sendSuccess(res, data);
+    },
+
+    async startPractice(req, res) {
+        const data = await aiService.startPractice(
+            { db: req.db, user: req.user },
+            req.validated.params.id,
+            req.validated.body
+        );
+
+        return sendSuccess(res, data, { status: 201 });
+    },
+
+    async submitAttempt(req, res) {
+        const data = await aiService.submitAttempt(
+            { db: req.db, user: req.user },
+            req.validated.params.id,
+            req.validated.params.sessionId,
+            req.validated.body
+        );
+
+        return sendSuccess(res, data);
+    },
+
+    // Stage 6: Intelligent Agents and Search Algorithms
+
+    async agentDashboard(req, res) {
+        const data = await aiService.getAgentDashboard(
+            { db: req.db, user: req.user },
+            req.validated.params.id
+        );
+
+        return sendSuccess(res, data);
+    },
+
+    async prerequisitePath(req, res) {
+        const data = await aiService.getPrerequisitePath(
+            { db: req.db, user: req.user },
+            req.validated.params.id,
+            req.validated.params.topicId
+        );
+
+        return sendSuccess(res, data);
+    },
+
+    async syllabusSubtree(req, res) {
+        const data = await aiService.getSyllabusSubtree(
+            { db: req.db, user: req.user },
+            req.validated.params.id,
+            req.validated.params.topicId
+        );
+
+        return sendSuccess(res, data);
+    },
+
+    async generateStudyPlan(req, res) {
+        const data = await aiService.generateStudyPlan(
+            { db: req.db, user: req.user },
+            req.validated.params.id
+        );
+
+        return sendSuccess(res, data, { status: 201 });
+    },
+
+    async currentStudyPlan(req, res) {
+        const data = await aiService.getCurrentStudyPlan(
+            { db: req.db, user: req.user },
+            req.validated.params.id
+        );
+
+        return sendSuccess(res, data);
+    },
+
+    async completeStudyPlanItem(req, res) {
+        const data = await aiService.completeStudyPlanItem(
+            { db: req.db, user: req.user },
+            req.validated.params.id,
+            req.validated.body.item_id
+        );
+
+        return sendSuccess(res, data);
+    },
+
+    // Quiz Duel
+
+    async startQuizDuel(req, res) {
+        const data = await aiService.startQuizDuel(
+            { db: req.db, user: req.user },
+            req.validated.params.id,
+            req.validated.body.topic_id
+        );
+
+        return sendSuccess(res, data, { status: 201 });
+    },
+
+    async submitQuizDuelAnswer(req, res) {
+        const data = await aiService.submitQuizDuelAnswer(
+            { db: req.db, user: req.user },
+            req.validated.params.id,
+            req.validated.body
+        );
+
+        return sendSuccess(res, data);
+    },
+};

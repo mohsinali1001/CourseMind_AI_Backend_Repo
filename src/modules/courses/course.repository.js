@@ -1,9 +1,11 @@
+
 import { DatabaseError } from '../../shared/errors/index.js';
 import { runPaginatedQuery, buildSearchPattern } from '../../shared/utils/pagination.js';
 
 const TABLE = 'courses';
+
 const COLUMNS =
-    'id, user_id, title, course_code, description, semester, created_at, updated_at';
+    'id, user_id, title, course_code, description, semester, exam_date, created_at, updated_at';
 
 export const courseRepository = {
     async findManyByUser(db, userId, { from, to, search, sortBy, order }) {

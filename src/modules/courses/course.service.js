@@ -1,3 +1,4 @@
+
 import { courseRepository } from './course.repository.js';
 import { ROLES } from '../../shared/constants/roles.js';
 import { NotFoundError } from '../../shared/errors/index.js';
@@ -37,6 +38,16 @@ export const courseService = {
 
     async getById(ctx, courseId) {
         return getAccessibleCourse(ctx, courseId);
+    },
+
+    async getOwned(ctx, courseId) {
+        const course = await getAccessibleCourse(ctx, courseId);
+
+        if (course.user_id !== ctx.user.id) {
+            throw new NotFoundError('Course not found');
+        }
+
+        return course;
     },
 
     async create({ db, user }, data) {

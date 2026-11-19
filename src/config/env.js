@@ -1,3 +1,4 @@
+
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -28,14 +29,24 @@ export const env = Object.freeze({
     isProduction,
     isTest,
     port: Number(process.env.PORT) || 5000,
+
     clientUrls: (process.env.CLIENT_URL || 'http://localhost:5173')
         .split(',')
         .map((url) => url.trim())
         .filter(Boolean),
+
     logLevel: process.env.LOG_LEVEL || defaultLogLevel,
+
     supabase: Object.freeze({
         url: process.env.SUPABASE_URL,
         anonKey: process.env.SUPABASE_ANON_KEY,
         serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    }),
+
+    // AI Service Configuration
+    ai: Object.freeze({
+        serviceUrl: process.env.AI_SERVICE_URL || 'http://localhost:8000',
+        internalKey: process.env.AI_INTERNAL_KEY || '',
+        timeoutMs: Number(process.env.AI_TIMEOUT_MS) || 20000,
     }),
 });
