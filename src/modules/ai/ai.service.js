@@ -2,10 +2,15 @@
 import { courseService } from '../courses/course.service.js';
 import { aiClient } from './ai.client.js';
 
+
 export const aiService = {
 
+    // ==========================================
+    // Topic statistics
+    // ==========================================
+
     async getTopicStats(ctx, courseId) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.get(
             `/internal/courses/${course.id}/topic-stats`,
@@ -15,9 +20,13 @@ export const aiService = {
         );
     },
 
+
+    // ==========================================
+    // Phase 4: Course Q&A
+    // ==========================================
+
     async chat(ctx, courseId, payload) {
-        // Verify that this authenticated user owns the course.
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.post(
             `/internal/courses/${course.id}/chat`,
@@ -25,24 +34,84 @@ export const aiService = {
                 user_id: ctx.user.id,
                 question: payload.question,
                 session_id: payload.session_id ?? null,
+                depth_mode: payload.depth_mode ?? 'detailed',
             }
         );
     },
 
-    async generateQuestions(ctx, courseId, payload) {
-        const course = await courseService.getById(ctx, courseId);
 
+    // ==========================================
+    // Phase 4: Chat history
+    // ==========================================
+
+    async listChatSessions(ctx, courseId, limit = 30) {
+        const course = await courseService.getOwned(ctx, courseId);
+
+        return aiClient.get(
+            `/internal/courses/${course.id}/chat/sessions`,
+            {
+                user_id: ctx.user.id,
+                limit,
+            }
+        );
+    },
+
+    async getChatMessages(ctx, courseId, sessionId, limit = 100) {
+        const course = await courseService.getOwned(ctx, courseId);
+
+        return aiClient.get(
+            `/internal/courses/${course.id}/chat/sessions/${sessionId}/messages`,
+            {
+                user_id: ctx.user.id,
+                limit,
+            }
+        );
+    },
+
+
+    // ==========================================
+    // Existing MCQ generation
+    // ==========================================
+
+    async generateQuestions(ctx, courseId, payload) {
+        const course = await courseService.getOwned(ctx, courseId);
+
+        // Generation can take longer than ordinary AI requests.
         return aiClient.post(
             `/internal/courses/${course.id}/practice/generate`,
             {
                 user_id: ctx.user.id,
                 ...payload,
+            },
+            {
+                timeoutMs: 120000,
             }
         );
     },
 
+
+    // ==========================================
+    // Phase 4: Other question formats
+    // ==========================================
+
+    async generateTypedQuestions(ctx, courseId, payload) {
+        const course = await courseService.getOwned(ctx, courseId);
+
+        return aiClient.post(
+            `/internal/courses/${course.id}/practice/generate-typed`,
+            {
+                user_id: ctx.user.id,
+                ...payload,
+            },
+            {
+                timeoutMs: 120000,
+            }
+        );
+    },
+
+
     async listQuestions(ctx, courseId, payload) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.post(
             `/internal/courses/${course.id}/practice/questions`,
@@ -53,8 +122,9 @@ export const aiService = {
         );
     },
 
+
     async startPractice(ctx, courseId, payload) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.post(
             `/internal/courses/${course.id}/practice/sessions`,
@@ -65,8 +135,9 @@ export const aiService = {
         );
     },
 
+
     async submitAttempt(ctx, courseId, sessionId, payload) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.post(
             `/internal/courses/${course.id}/practice/sessions/${sessionId}/attempts`,
@@ -77,7 +148,107 @@ export const aiService = {
         );
     },
 
-    // Stage 6: Intelligent Agents and Search Algorithms
+
+    async submitTextAnswer(ctx, courseId, sessionId, payload) {
+        const course = await courseService.getOwned(ctx, courseId);
+
+        return aiClient.post(
+            `/internal/courses/${course.id}/practice/sessions/${sessionId}/text-answers`,
+            {
+                user_id: ctx.user.id,
+                ...payload,
+            },
+            {
+                timeoutMs: 120000,
+            }
+        );
+    },
+
+
+    // ==========================================
+    // Phase 4: Attempt history and incorrect list
+    // ==========================================
+
+    async getPracticeAttempts(ctx, courseId, limit = 50) {
+        const course = await courseService.getOwned(ctx, courseId);
+
+        return aiClient.get(
+            `/internal/courses/${course.id}/practice/attempts`,
+            {
+                user_id: ctx.user.id,
+                limit,
+            }
+        );
+    },
+
+
+    async getIncorrectQuestions(ctx, courseId, limit = 100) {
+        const course = await courseService.getOwned(ctx, courseId);
+
+        return aiClient.get(
+            `/internal/courses/${course.id}/practice/incorrect`,
+            {
+                user_id: ctx.user.id,
+                limit,
+            }
+        );
+    },
+
+
+    // ==========================================
+    // Phase 4: Reviewed past-paper practice
+    // ==========================================
+
+    async startPastPaperPractice(ctx, courseId, payload) {
+        const course = await courseService.getOwned(ctx, courseId);
+
+        return aiClient.post(
+            `/internal/courses/${course.id}/practice/past-paper/sessions`,
+            {
+                user_id: ctx.user.id,
+                ...payload,
+            }
+        );
+    },
+
+
+    async submitPastPaperAnswer(
+        ctx,
+        courseId,
+        sessionId,
+        payload
+    ) {
+        const course = await courseService.getOwned(ctx, courseId);
+
+        return aiClient.post(
+            `/internal/courses/${course.id}/practice/sessions/${sessionId}/past-paper-answers`,
+            {
+                user_id: ctx.user.id,
+                ...payload,
+            }
+        );
+    },
+
+
+    // ==========================================
+    // Phase 4: Session performance report
+    // ==========================================
+
+    async getPracticeReport(ctx, courseId, sessionId) {
+        const course = await courseService.getOwned(ctx, courseId);
+
+        return aiClient.get(
+            `/internal/courses/${course.id}/practice/sessions/${sessionId}/report`,
+            {
+                user_id: ctx.user.id,
+            }
+        );
+    },
+
+
+    // ==========================================
+    // Stage 6: Intelligent Agents and Search
+    // ==========================================
 
     async getAgentDashboard(ctx, courseId) {
         const course = await courseService.getOwned(ctx, courseId);
@@ -90,6 +261,7 @@ export const aiService = {
         );
     },
 
+
     async getPrerequisitePath(ctx, courseId, topicId) {
         const course = await courseService.getOwned(ctx, courseId);
 
@@ -100,6 +272,7 @@ export const aiService = {
             }
         );
     },
+
 
     async getSyllabusSubtree(ctx, courseId, topicId) {
         const course = await courseService.getOwned(ctx, courseId);
@@ -112,7 +285,10 @@ export const aiService = {
         );
     },
 
-    // Stage 6: Study Plan
+
+    // ==========================================
+    // Stage 6: Study plan
+    // ==========================================
 
     async generateStudyPlan(ctx, courseId) {
         const course = await courseService.getOwned(ctx, courseId);
@@ -125,6 +301,7 @@ export const aiService = {
         );
     },
 
+
     async getCurrentStudyPlan(ctx, courseId) {
         const course = await courseService.getOwned(ctx, courseId);
 
@@ -135,6 +312,7 @@ export const aiService = {
             }
         );
     },
+
 
     async completeStudyPlanItem(ctx, courseId, itemId) {
         const course = await courseService.getOwned(ctx, courseId);
@@ -148,7 +326,10 @@ export const aiService = {
         );
     },
 
+
+    // ==========================================
     // Quiz Duel
+    // ==========================================
 
     async startQuizDuel(ctx, courseId, topicId) {
         const course = await courseService.getOwned(ctx, courseId);
@@ -161,6 +342,7 @@ export const aiService = {
             }
         );
     },
+
 
     async submitQuizDuelAnswer(ctx, courseId, payload) {
         const course = await courseService.getOwned(ctx, courseId);

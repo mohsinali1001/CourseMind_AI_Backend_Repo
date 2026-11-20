@@ -1,3 +1,4 @@
+
 import { z } from 'zod';
 
 const uuid = z.string().uuid();
@@ -5,6 +6,18 @@ const uuid = z.string().uuid();
 export const generateQuestionsSchema = z.object({
     topic_id: uuid,
     document_id: uuid,
+    number_of_questions: z.number().int().min(1).max(20).default(5),
+    difficulty: z.enum(['easy', 'medium', 'hard']).default('medium'),
+}).strict();
+
+export const generateTypedQuestionsSchema = z.object({
+    topic_id: uuid,
+    document_id: uuid,
+    question_type: z.enum([
+        'true_false',
+        'short_answer',
+        'long_answer',
+    ]),
     number_of_questions: z.number().int().min(1).max(20).default(5),
     difficulty: z.enum(['easy', 'medium', 'hard']).default('medium'),
 }).strict();
@@ -23,7 +36,24 @@ export const submitAttemptSchema = z.object({
     response_time_seconds: z.number().int().nonnegative().nullable().optional(),
 }).strict();
 
+export const submitTextAnswerSchema = z.object({
+    question_id: uuid,
+    text_answer: z.string().trim().min(1).max(12000),
+    response_time_seconds: z.number().int().nonnegative().nullable().optional(),
+}).strict();
+
 export const questionListSchema = z.object({
     topic_id: uuid.nullable().optional(),
     limit: z.number().int().min(1).max(100).default(20),
+}).strict();
+
+export const pastPaperPracticeSchema = z.object({
+    topic_id: uuid.nullable().optional(),
+    limit: z.number().int().min(1).max(50).default(20),
+}).strict();
+
+export const pastPaperAnswerSchema = z.object({
+    question_id: uuid,
+    text_answer: z.string().trim().min(1).max(12000),
+    response_time_seconds: z.number().int().nonnegative().nullable().optional(),
 }).strict();

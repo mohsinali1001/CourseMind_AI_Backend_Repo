@@ -8,11 +8,17 @@ import { validateRequest } from '../../middleware/validateRequest.js';
 
 import { idParamSchema } from '../../shared/validators/common.js';
 
+import { chatSchema } from './ai.validation.js';
+
 import {
     generateQuestionsSchema,
+    generateTypedQuestionsSchema,
     startPracticeSchema,
     submitAttemptSchema,
+    submitTextAnswerSchema,
     questionListSchema,
+    pastPaperPracticeSchema,
+    pastPaperAnswerSchema,
 } from './practice.validation.js';
 
 import {
@@ -23,9 +29,69 @@ import {
     submitDuelAnswerSchema,
 } from './agents.validation.js';
 
+import { z } from 'zod';
+
+
 const router = Router({ mergeParams: true });
 
 router.use(authenticate);
+
+const sessionParamsSchema = idParamSchema.extend({
+    sessionId: idParamSchema.shape.id,
+});
+
+const chatHistoryQuerySchema = z.object({
+    limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+
+const messageHistoryQuerySchema = z.object({
+    limit: z.coerce.number().int().min(1).max(200).default(100),
+});
+
+const attemptsQuerySchema = z.object({
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+const incorrectQuerySchema = z.object({
+    limit: z.coerce.number().int().min(1).max(200).default(100),
+});
+
+const reportQuerySchema = z.object({
+    // The authenticated user is taken from req.user.
+}).strict();
+
+
+// ==========================================
+// Phase 4: Course Q&A and chat history
+// ==========================================
+
+router.post(
+    '/chat',
+    validateRequest({
+        params: idParamSchema,
+        body: chatSchema,
+    }),
+    aiController.chat
+);
+
+router.get(
+    '/chat/sessions',
+    validateRequest({
+        params: idParamSchema,
+        query: chatHistoryQuerySchema,
+    }),
+    aiController.listChatSessions
+);
+
+router.get(
+    '/chat/sessions/:sessionId/messages',
+    validateRequest({
+        params: sessionParamsSchema,
+        query: messageHistoryQuerySchema,
+    }),
+    aiController.getChatMessages
+);
+
 
 // ==========================================
 // Topic Statistics
@@ -37,8 +103,9 @@ router.get(
     aiController.topicStats
 );
 
+
 // ==========================================
-// Practice Questions and Sessions
+// Practice question generation
 // ==========================================
 
 router.post(
@@ -51,6 +118,15 @@ router.post(
 );
 
 router.post(
+    '/practice/generate-typed',
+    validateRequest({
+        params: idParamSchema,
+        body: generateTypedQuestionsSchema,
+    }),
+    aiController.generateTypedQuestions
+);
+
+router.post(
     '/practice/questions',
     validateRequest({
         params: idParamSchema,
@@ -58,6 +134,11 @@ router.post(
     }),
     aiController.listQuestions
 );
+
+
+// ==========================================
+// Practice sessions and answers
+// ==========================================
 
 router.post(
     '/practice/sessions',
@@ -71,13 +152,75 @@ router.post(
 router.post(
     '/practice/sessions/:sessionId/attempts',
     validateRequest({
-        params: idParamSchema.extend({
-            sessionId: idParamSchema.shape.id,
-        }),
+        params: sessionParamsSchema,
         body: submitAttemptSchema,
     }),
     aiController.submitAttempt
 );
+
+router.post(
+    '/practice/sessions/:sessionId/text-answers',
+    validateRequest({
+        params: sessionParamsSchema,
+        body: submitTextAnswerSchema,
+    }),
+    aiController.submitTextAnswer
+);
+
+
+// ==========================================
+// Phase 4: Past-paper practice
+// ==========================================
+
+router.post(
+    '/practice/past-paper/sessions',
+    validateRequest({
+        params: idParamSchema,
+        body: pastPaperPracticeSchema,
+    }),
+    aiController.startPastPaperPractice
+);
+
+router.post(
+    '/practice/sessions/:sessionId/past-paper-answers',
+    validateRequest({
+        params: sessionParamsSchema,
+        body: pastPaperAnswerSchema,
+    }),
+    aiController.submitPastPaperAnswer
+);
+
+
+// ==========================================
+// Phase 4: Attempt history, mistakes, reports
+// ==========================================
+
+router.get(
+    '/practice/attempts',
+    validateRequest({
+        params: idParamSchema,
+        query: attemptsQuerySchema,
+    }),
+    aiController.practiceAttempts
+);
+
+router.get(
+    '/practice/incorrect',
+    validateRequest({
+        params: idParamSchema,
+        query: incorrectQuerySchema,
+    }),
+    aiController.incorrectQuestions
+);
+
+router.get(
+    '/practice/sessions/:sessionId/report',
+    validateRequest({
+        params: sessionParamsSchema,
+    }),
+    aiController.practiceReport
+);
+
 
 // ==========================================
 // Stage 6: Intelligent Agents
@@ -91,6 +234,7 @@ router.post(
     }),
     aiController.agentDashboard
 );
+
 
 // ==========================================
 // Stage 6: Search Algorithms
@@ -111,6 +255,7 @@ router.post(
     }),
     aiController.syllabusSubtree
 );
+
 
 // ==========================================
 // Stage 6: Goal-Based Study Plan
@@ -141,6 +286,7 @@ router.post(
     aiController.completeStudyPlanItem
 );
 
+
 // ==========================================
 // Quiz Duel
 // ==========================================
@@ -162,5 +308,6 @@ router.post(
     }),
     aiController.submitQuizDuelAnswer
 );
+
 
 export default router;
