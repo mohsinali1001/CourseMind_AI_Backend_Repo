@@ -6,7 +6,7 @@ import { sendSuccess } from '../../shared/utils/response.js';
 export const aiController = {
 
     // ==========================================
-    // Topic statistics
+    // Topic Statistics
     // ==========================================
 
     async topicStats(req, res) {
@@ -37,20 +37,18 @@ export const aiController = {
     async listChatSessions(req, res) {
         const data = await aiService.listChatSessions(
             { db: req.db, user: req.user },
-            req.validated.params.id,
-            req.validated.query.limit
+            req.validated.params.id
         );
 
         return sendSuccess(res, data);
     },
 
 
-    async getChatMessages(req, res) {
-        const data = await aiService.getChatMessages(
+    async getChatSession(req, res) {
+        const data = await aiService.getChatSession(
             { db: req.db, user: req.user },
             req.validated.params.id,
-            req.validated.params.sessionId,
-            req.validated.query.limit
+            req.validated.params.sessionId
         );
 
         return sendSuccess(res, data);
@@ -58,7 +56,7 @@ export const aiController = {
 
 
     // ==========================================
-    // Existing MCQ practice
+    // Practice Questions and Sessions
     // ==========================================
 
     async generateQuestions(req, res) {
@@ -107,87 +105,11 @@ export const aiController = {
 
 
     // ==========================================
-    // Phase 4: Other question formats
+    // Practice Session Report
     // ==========================================
 
-    async generateTypedQuestions(req, res) {
-        const data = await aiService.generateTypedQuestions(
-            { db: req.db, user: req.user },
-            req.validated.params.id,
-            req.validated.body
-        );
-
-        return sendSuccess(res, data, { status: 201 });
-    },
-
-
-    async submitTextAnswer(req, res) {
-        const data = await aiService.submitTextAnswer(
-            { db: req.db, user: req.user },
-            req.validated.params.id,
-            req.validated.params.sessionId,
-            req.validated.body
-        );
-
-        return sendSuccess(res, data);
-    },
-
-
-    // ==========================================
-    // Phase 4: Past-paper practice
-    // ==========================================
-
-    async startPastPaperPractice(req, res) {
-        const data = await aiService.startPastPaperPractice(
-            { db: req.db, user: req.user },
-            req.validated.params.id,
-            req.validated.body
-        );
-
-        return sendSuccess(res, data, { status: 201 });
-    },
-
-
-    async submitPastPaperAnswer(req, res) {
-        const data = await aiService.submitPastPaperAnswer(
-            { db: req.db, user: req.user },
-            req.validated.params.id,
-            req.validated.params.sessionId,
-            req.validated.body
-        );
-
-        return sendSuccess(res, data);
-    },
-
-
-    // ==========================================
-    // Phase 4: History, incorrect questions, reports
-    // ==========================================
-
-    async practiceAttempts(req, res) {
-        const data = await aiService.getPracticeAttempts(
-            { db: req.db, user: req.user },
-            req.validated.params.id,
-            req.validated.query.limit
-        );
-
-        return sendSuccess(res, data);
-    },
-
-
-    async incorrectQuestions(req, res) {
-        const data = await aiService.getIncorrectQuestions(
-            { db: req.db, user: req.user },
-            req.validated.params.id,
-            req.validated.query.limit
-        );
-
-        return sendSuccess(res, data);
-    },
-
-
-    async practiceReport(req, res) {
-        const data = await aiService.getPracticeReport(
+    async practiceSessionReport(req, res) {
+        const data = await aiService.getPracticeSessionReport(
             { db: req.db, user: req.user },
             req.validated.params.id,
             req.validated.params.sessionId
@@ -198,7 +120,33 @@ export const aiController = {
 
 
     // ==========================================
-    // Stage 6: Intelligent Agents
+    // Step 7: Format-Based Practice
+    // ==========================================
+
+    async generateFormatQuestions(req, res) {
+        const data = await aiService.generateFormatQuestions(
+            { db: req.db, user: req.user },
+            req.validated.params.id,
+            req.validated.body
+        );
+
+        return sendSuccess(res, data, { status: 201 });
+    },
+
+
+    async startFormatPractice(req, res) {
+        const data = await aiService.startFormatPractice(
+            { db: req.db, user: req.user },
+            req.validated.params.id,
+            req.validated.body
+        );
+
+        return sendSuccess(res, data, { status: 201 });
+    },
+
+
+    // ==========================================
+    // Intelligent Agents and Search Algorithms
     // ==========================================
 
     async agentDashboard(req, res) {
@@ -234,7 +182,7 @@ export const aiController = {
 
 
     // ==========================================
-    // Stage 6: Study Plan
+    // Goal-Based Study Plan
     // ==========================================
 
     async generateStudyPlan(req, res) {
@@ -292,4 +240,5 @@ export const aiController = {
 
         return sendSuccess(res, data);
     },
+
 };

@@ -12,13 +12,12 @@ import { chatSchema } from './ai.validation.js';
 
 import {
     generateQuestionsSchema,
-    generateTypedQuestionsSchema,
     startPracticeSchema,
     submitAttemptSchema,
-    submitTextAnswerSchema,
     questionListSchema,
-    pastPaperPracticeSchema,
-    pastPaperAnswerSchema,
+    generateFormatQuestionsSchema,
+    startFormatPracticeSchema,
+    submitFormatAttemptSchema,
 } from './practice.validation.js';
 
 import {
@@ -29,41 +28,30 @@ import {
     submitDuelAnswerSchema,
 } from './agents.validation.js';
 
-import { z } from 'zod';
-
 
 const router = Router({ mergeParams: true });
 
 router.use(authenticate);
 
-const sessionParamsSchema = idParamSchema.extend({
-    sessionId: idParamSchema.shape.id,
-});
 
-const chatHistoryQuerySchema = z.object({
-    limit: z.coerce.number().int().min(1).max(100).default(30),
-});
+// ==========================================
+// Topic Statistics
+// ==========================================
 
-const messageHistoryQuerySchema = z.object({
-    limit: z.coerce.number().int().min(1).max(200).default(100),
-});
-
-const attemptsQuerySchema = z.object({
-    limit: z.coerce.number().int().min(1).max(100).default(50),
-});
-
-const incorrectQuerySchema = z.object({
-    limit: z.coerce.number().int().min(1).max(200).default(100),
-});
-
-const reportQuerySchema = z.object({
-    // The authenticated user is taken from req.user.
-}).strict();
+router.get(
+    '/topic-stats',
+    validateRequest({
+        params: idParamSchema,
+    }),
+    aiController.topicStats
+);
 
 
 // ==========================================
-// Phase 4: Course Q&A and chat history
+// Phase 4: Chat
 // ==========================================
+
+// Send a chat message.
 
 router.post(
     '/chat',
@@ -74,38 +62,33 @@ router.post(
     aiController.chat
 );
 
+
+// Get all chat sessions for the current course.
+
 router.get(
     '/chat/sessions',
     validateRequest({
         params: idParamSchema,
-        query: chatHistoryQuerySchema,
     }),
     aiController.listChatSessions
 );
 
+
+// Get one chat session with its messages.
+
 router.get(
-    '/chat/sessions/:sessionId/messages',
+    '/chat/sessions/:sessionId',
     validateRequest({
-        params: sessionParamsSchema,
-        query: messageHistoryQuerySchema,
+        params: idParamSchema.extend({
+            sessionId: idParamSchema.shape.id,
+        }),
     }),
-    aiController.getChatMessages
+    aiController.getChatSession
 );
 
 
 // ==========================================
-// Topic Statistics
-// ==========================================
-
-router.get(
-    '/topic-stats',
-    validateRequest({ params: idParamSchema }),
-    aiController.topicStats
-);
-
-
-// ==========================================
-// Practice question generation
+// Practice Questions and Sessions
 // ==========================================
 
 router.post(
@@ -117,14 +100,6 @@ router.post(
     aiController.generateQuestions
 );
 
-router.post(
-    '/practice/generate-typed',
-    validateRequest({
-        params: idParamSchema,
-        body: generateTypedQuestionsSchema,
-    }),
-    aiController.generateTypedQuestions
-);
 
 router.post(
     '/practice/questions',
@@ -136,10 +111,6 @@ router.post(
 );
 
 
-// ==========================================
-// Practice sessions and answers
-// ==========================================
-
 router.post(
     '/practice/sessions',
     validateRequest({
@@ -149,76 +120,65 @@ router.post(
     aiController.startPractice
 );
 
+
 router.post(
     '/practice/sessions/:sessionId/attempts',
     validateRequest({
-        params: sessionParamsSchema,
+        params: idParamSchema.extend({
+            sessionId: idParamSchema.shape.id,
+        }),
         body: submitAttemptSchema,
     }),
     aiController.submitAttempt
 );
 
-router.post(
-    '/practice/sessions/:sessionId/text-answers',
-    validateRequest({
-        params: sessionParamsSchema,
-        body: submitTextAnswerSchema,
-    }),
-    aiController.submitTextAnswer
-);
 
-
-// ==========================================
-// Phase 4: Past-paper practice
-// ==========================================
+// Get the report for a completed practice session.
 
 router.post(
-    '/practice/past-paper/sessions',
-    validateRequest({
-        params: idParamSchema,
-        body: pastPaperPracticeSchema,
-    }),
-    aiController.startPastPaperPractice
-);
-
-router.post(
-    '/practice/sessions/:sessionId/past-paper-answers',
-    validateRequest({
-        params: sessionParamsSchema,
-        body: pastPaperAnswerSchema,
-    }),
-    aiController.submitPastPaperAnswer
-);
-
-
-// ==========================================
-// Phase 4: Attempt history, mistakes, reports
-// ==========================================
-
-router.get(
-    '/practice/attempts',
-    validateRequest({
-        params: idParamSchema,
-        query: attemptsQuerySchema,
-    }),
-    aiController.practiceAttempts
-);
-
-router.get(
-    '/practice/incorrect',
-    validateRequest({
-        params: idParamSchema,
-        query: incorrectQuerySchema,
-    }),
-    aiController.incorrectQuestions
-);
-
-router.get(
     '/practice/sessions/:sessionId/report',
     validateRequest({
-        params: sessionParamsSchema,
+        params: idParamSchema.extend({
+            sessionId: idParamSchema.shape.id,
+        }),
     }),
-    aiController.practiceReport
+    aiController.practiceSessionReport
+);
+
+
+// ==========================================
+// Practice Question Formats
+// ==========================================
+
+router.post(
+    '/practice/formats/generate',
+    validateRequest({
+        params: idParamSchema,
+        body: generateFormatQuestionsSchema,
+    }),
+    aiController.generateFormatQuestions
+);
+
+
+router.post(
+    '/practice/formats/sessions',
+    validateRequest({
+        params: idParamSchema,
+        body: startFormatPracticeSchema,
+    }),
+    aiController.startFormatPractice
+);
+
+
+router.post(
+    '/practice/formats/sessions/:sessionId/attempts',
+    validateRequest({
+        params: idParamSchema.extend({
+            sessionId: idParamSchema.shape.id,
+        }),
+        body: submitFormatAttemptSchema,
+    }),
+    aiController.submitFormatAttempt
 );
 
 
@@ -248,6 +208,7 @@ router.post(
     aiController.prerequisitePath
 );
 
+
 router.post(
     '/agents/syllabus/:topicId/subtree',
     validateRequest({
@@ -269,6 +230,7 @@ router.post(
     aiController.generateStudyPlan
 );
 
+
 router.post(
     '/agents/study-plan/current',
     validateRequest({
@@ -276,6 +238,7 @@ router.post(
     }),
     aiController.currentStudyPlan
 );
+
 
 router.post(
     '/agents/study-plan/complete',
@@ -299,6 +262,7 @@ router.post(
     }),
     aiController.startQuizDuel
 );
+
 
 router.post(
     '/quiz-duel/answer',

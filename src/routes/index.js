@@ -1,4 +1,3 @@
-
 import { Router } from 'express';
 
 import authRoutes from '../modules/auth/auth.routes.js';
@@ -8,44 +7,36 @@ import aiRoutes from '../modules/ai/ai.routes.js';
 import topicRoutes from '../modules/topics/topic.routes.js';
 import pastQuestionRoutes from '../modules/past-questions/pastQuestion.routes.js';
 import documentRoutes from '../modules/documents/document.routes.js';
-import analyticsRoutes from '../modules/analytics/analytics.routes.js';
 
+import practiceHistoryRoutes from '../modules/practice/practiceHistory.routes.js';
+import pastPaperPracticeRoutes from '../modules/practice/pastPaperPractice.routes.js';
 
 const router = Router();
 
-
 router.get('/health', (_req, res) => {
-
     res.json({
         success: true,
         data: {
             status: 'ok',
-            uptime_seconds: Math.round(
-                process.uptime()
-            ),
+            uptime_seconds: Math.round(process.uptime()),
             timestamp: new Date().toISOString(),
         },
     });
-
 });
 
-
 router.use('/auth', authRoutes);
-
 router.use('/courses/:id/ai', aiRoutes);
 
+// Batch 2: practice attempt history and incorrect questions
+router.use('/courses/:id/practice', practiceHistoryRoutes);
+
+// Batch 3: real past-paper practice
+router.use('/courses/:id/ai/practice/past-paper', pastPaperPracticeRoutes);
+
 router.use(topicRoutes);
-
 router.use(pastQuestionRoutes);
-
 router.use(documentRoutes);
-
-// Phase 3: Evidence, priority, material coverage and gaps.
-router.use(analyticsRoutes);
-
 router.use('/courses', courseRoutes);
-
 router.use('/admin', adminRoutes);
-
 
 export default router;
