@@ -35,7 +35,7 @@ import {
 
 const router = Router({ mergeParams: true });
 
-router.use(authenticate, aiUsageQuota);
+router.use(authenticate);
 
 
 // ==========================================
@@ -59,6 +59,7 @@ router.get(
 
 router.post(
     '/chat',
+    aiUsageQuota,
     validateRequest({
         params: idParamSchema,
         body: chatSchema,
@@ -97,6 +98,7 @@ router.get(
 
 router.post(
     '/practice/generate',
+    aiUsageQuota,
     validateRequest({
         params: idParamSchema,
         body: generateQuestionsSchema,
@@ -156,6 +158,7 @@ router.post(
 
 router.post(
     '/practice/formats/generate',
+    aiUsageQuota,
     validateRequest({
         params: idParamSchema,
         body: generateFormatQuestionsSchema,

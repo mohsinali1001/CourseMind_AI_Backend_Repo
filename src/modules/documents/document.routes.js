@@ -7,6 +7,9 @@ import { documentController as c }
 import { authenticate }
     from '../../middleware/authenticate.js';
 
+import { aiUsageQuota }
+    from '../../middleware/aiUsageQuota.js';
+
 import { validateRequest }
     from '../../middleware/validateRequest.js';
 
@@ -35,6 +38,7 @@ router.post(
         params: courseIdParamSchema,
         body: uploadBodySchema
     }),
+    aiUsageQuota,
     c.upload
 );
 
@@ -76,6 +80,7 @@ router.post(
     validateRequest({
         params: idParamSchema
     }),
+    aiUsageQuota,
     c.retry
 );
 
@@ -86,6 +91,7 @@ router.post(
     validateRequest({
         params: idParamSchema
     }),
+    aiUsageQuota,
     c.retryExtraction
 );
 

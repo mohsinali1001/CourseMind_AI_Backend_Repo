@@ -160,7 +160,16 @@ export const aiController = {
         return sendSuccess(res, data, { status: 201 });
     },
 
+async submitFormatAttempt(req, res) {
+    const data = await aiService.submitFormatAttempt(
+        { db: req.db, user: req.user },
+        req.validated.params.id,
+        req.validated.params.sessionId,
+        req.validated.body
+    );
 
+    return sendSuccess(res, data);
+},
     // ==========================================
     // Intelligent Agents and Search Algorithms
     // ==========================================

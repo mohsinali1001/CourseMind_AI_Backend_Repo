@@ -8,6 +8,7 @@ import topicRoutes from '../modules/topics/topic.routes.js';
 import pastQuestionRoutes from '../modules/past-questions/pastQuestion.routes.js';
 import documentRoutes from '../modules/documents/document.routes.js';
 import notificationRoutes from '../modules/notifications/notification.routes.js';
+import analyticsRoutes from '../modules/analytics/analytics.routes.js';
 import practiceHistoryRoutes from '../modules/practice/practiceHistory.routes.js';
 import pastPaperPracticeRoutes from '../modules/practice/pastPaperPractice.routes.js';
 import { healthController } from '../modules/admin/health.controller.js';
@@ -36,8 +37,10 @@ router.use('/courses/:id/ai/practice/past-paper', pastPaperPracticeRoutes);
 router.use(topicRoutes);
 router.use(pastQuestionRoutes);
 router.use(documentRoutes);
+router.use(analyticsRoutes);
 router.use('/courses', courseRoutes);
 router.use('/admin', adminRoutes);
 router.get('/health/full', healthController.full);
 router.use('/notifications', notificationRoutes);
+
 export default router;

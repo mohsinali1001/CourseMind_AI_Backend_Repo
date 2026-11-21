@@ -48,5 +48,7 @@ export const env = Object.freeze({
         serviceUrl: process.env.AI_SERVICE_URL || 'http://localhost:8000',
         internalKey: process.env.AI_INTERNAL_KEY || '',
         timeoutMs: Number(process.env.AI_TIMEOUT_MS) || 20000,
+        mcqTimeoutMs: Number(process.env.AI_MCQ_TIMEOUT_MS) || 60000,
+        dailyLimit: Number(process.env.DAILY_AI_LIMIT) || 100,
     }),
 });

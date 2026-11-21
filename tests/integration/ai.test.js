@@ -56,6 +56,20 @@ describe('AI routes: request validation', () => {
         expect(res.body.error.code).toBe('VALIDATION_ERROR');
     });
 
+    it('rejects an invalid idempotency key', async () => {
+        const res = await post(
+            `/courses/${randomUUID()}/ai/practice/generate`,
+            {
+                topic_id: randomUUID(),
+                document_id: randomUUID(),
+                idempotency_key: 'not-a-valid-uuid',
+            }
+        );
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    });
+
     it('rejects an unsupported difficulty', async () => {
         const res = await post(
             `/courses/${randomUUID()}/ai/practice/generate`,

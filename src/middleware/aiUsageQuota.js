@@ -1,8 +1,7 @@
 
 import { supabaseAdmin } from '../config/supabase.js';
 import { TooManyRequestsError, DatabaseError } from '../shared/errors/index.js';
-
-const DAILY_AI_LIMIT = 100;
+import { env } from '../config/env.js';
 
 export async function aiUsageQuota(req, res, next) {
     try {
@@ -14,7 +13,7 @@ export async function aiUsageQuota(req, res, next) {
             'consume_ai_usage',
             {
                 p_user_id: req.user.id,
-                p_daily_limit: DAILY_AI_LIMIT,
+                p_daily_limit: env.ai.dailyLimit,
             }
         );
 
@@ -32,7 +31,7 @@ export async function aiUsageQuota(req, res, next) {
 
         res.setHeader(
             'X-AI-Requests-Remaining',
-            Math.max(0, DAILY_AI_LIMIT - result.requests_used)
+            Math.max(0, env.ai.dailyLimit - result.requests_used)
         );
 
         return next();

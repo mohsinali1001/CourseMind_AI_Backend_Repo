@@ -1,3 +1,4 @@
+
 import { z } from 'zod';
 
 const uuid = z.string().uuid();
@@ -5,6 +6,7 @@ const uuid = z.string().uuid();
 export const generateQuestionsSchema = z.object({
     topic_id: uuid,
     document_id: uuid,
+    idempotency_key: uuid.optional(),
     number_of_questions: z.number().int().min(1).max(20).default(5),
     difficulty: z.enum(['easy', 'medium', 'hard']).default('medium'),
 }).strict();
