@@ -1,6 +1,7 @@
 
 import { aiService } from './ai.service.js';
 import { sendSuccess } from '../../shared/utils/response.js';
+import { resolveIdempotencyKey } from './idempotency.js';
 
 
 export const aiController = {
@@ -60,11 +61,25 @@ export const aiController = {
     // ==========================================
 
     async generateQuestions(req, res) {
+        const courseId = req.validated.params.id;
+
+        // Always send a key to the AI service so a retry after a timeout
+        // is replayed instead of generating duplicate questions.
+        const idempotencyKey = resolveIdempotencyKey({
+            userId: req.user.id,
+            courseId,
+            payload: req.validated.body,
+            headerValue: req.get('Idempotency-Key'),
+        });
+
         const data = await aiService.generateQuestions(
             { db: req.db, user: req.user },
-            req.validated.params.id,
-            req.validated.body
+            courseId,
+            { ...req.validated.body, idempotency_key: idempotencyKey }
         );
+
+        // Lets the client reuse the key if it has to retry.
+        res.setHeader('Idempotency-Key', idempotencyKey);
 
         return sendSuccess(res, data, { status: 201 });
     },

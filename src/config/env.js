@@ -50,5 +50,7 @@ export const env = Object.freeze({
         timeoutMs: Number(process.env.AI_TIMEOUT_MS) || 20000,
         mcqTimeoutMs: Number(process.env.AI_MCQ_TIMEOUT_MS) || 60000,
         dailyLimit: Number(process.env.DAILY_AI_LIMIT) || 100,
+        idempotencyWindowSeconds:
+            Number(process.env.IDEMPOTENCY_WINDOW_SECONDS) || 120,
     }),
 });
