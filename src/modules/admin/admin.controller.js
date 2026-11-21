@@ -16,4 +16,8 @@ export const adminController = {
         const { courses, meta } = await adminService.listCourses(req.db, req.validated.query);
         return sendSuccess(res, courses, { meta });
     },
+    async processingMonitor(req, res) {
+    const data = await adminService.getProcessingMonitor();
+    return sendSuccess(res, data);
+},
 };

@@ -1,7 +1,7 @@
 import { adminRepository } from './admin.repository.js';
 import { ROLES } from '../../shared/constants/roles.js';
 import { getPagination, buildPaginationMeta } from '../../shared/utils/pagination.js';
-
+import { adminProcessingRepository } from './admin.processing.repository.js';
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const adminService = {
@@ -71,4 +71,22 @@ export const adminService = {
 
         return { courses, meta: buildPaginationMeta({ page, limit, total }) };
     },
+    async getProcessingMonitor() {
+    const [counts, failures, oldestQueuedAt] = await Promise.all([
+        adminProcessingRepository.getJobCounts(),
+        adminProcessingRepository.getRecentFailures(20),
+        adminProcessingRepository.getOldestQueuedJob(),
+    ]);
+
+    return {
+        queue: {
+            queued: counts.queued,
+            processing: counts.processing,
+            completed: counts.completed,
+            failed: counts.failed,
+            oldest_queued_at: oldestQueuedAt,
+        },
+        recent_failures: failures,
+    };
+},
 };

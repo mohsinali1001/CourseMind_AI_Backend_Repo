@@ -7,10 +7,10 @@ import aiRoutes from '../modules/ai/ai.routes.js';
 import topicRoutes from '../modules/topics/topic.routes.js';
 import pastQuestionRoutes from '../modules/past-questions/pastQuestion.routes.js';
 import documentRoutes from '../modules/documents/document.routes.js';
-
+import notificationRoutes from '../modules/notifications/notification.routes.js';
 import practiceHistoryRoutes from '../modules/practice/practiceHistory.routes.js';
 import pastPaperPracticeRoutes from '../modules/practice/pastPaperPractice.routes.js';
-
+import { healthController } from '../modules/admin/health.controller.js';
 const router = Router();
 
 router.get('/health', (_req, res) => {
@@ -38,5 +38,6 @@ router.use(pastQuestionRoutes);
 router.use(documentRoutes);
 router.use('/courses', courseRoutes);
 router.use('/admin', adminRoutes);
-
+router.get('/health/full', healthController.full);
+router.use('/notifications', notificationRoutes);
 export default router;

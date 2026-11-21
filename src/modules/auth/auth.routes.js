@@ -1,3 +1,4 @@
+
 import { Router } from 'express';
 import { authController } from './auth.controller.js';
 import { authenticate } from '../../middleware/authenticate.js';
@@ -8,6 +9,7 @@ import {
     loginSchema,
     refreshSchema,
     updateProfileSchema,
+    forgotPasswordSchema,
 } from './auth.validation.js';
 
 const router = Router();
@@ -33,6 +35,13 @@ router.post(
     authController.refresh
 );
 
+router.post(
+    '/forgot-password',
+    authLimiter,
+    validateRequest({ body: forgotPasswordSchema }),
+    authController.forgotPassword
+);
+
 router.post('/logout', authenticate, authController.logout);
 
 router.get('/me', authenticate, authController.me);
@@ -43,5 +52,9 @@ router.patch(
     validateRequest({ body: updateProfileSchema }),
     authController.updateMe
 );
-
+router.delete(
+    '/me',
+    authenticate,
+    authController.deleteMe
+);
 export default router;

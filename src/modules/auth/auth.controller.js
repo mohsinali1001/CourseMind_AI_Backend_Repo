@@ -34,4 +34,22 @@ export const authController = {
         );
         return sendSuccess(res, { user });
     },
+
+    async forgotPassword(req, res) {
+    const result = await authService.forgotPassword(
+        req.validated.body
+    );
+
+    return sendSuccess(res, result);
+},
+
+async deleteMe(req, res) {
+    const result = await authService.deleteAccount({
+        db: req.db,
+        user: req.user,
+    });
+
+    return sendSuccess(res, result);
+},
 };
+

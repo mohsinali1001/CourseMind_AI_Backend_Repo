@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { aiController } from './ai.controller.js';
 
 import { authenticate } from '../../middleware/authenticate.js';
+import { aiUsageQuota } from '../../middleware/aiUsageQuota.js';
 import { validateRequest } from '../../middleware/validateRequest.js';
 
 import { idParamSchema } from '../../shared/validators/common.js';
@@ -34,7 +35,7 @@ import {
 
 const router = Router({ mergeParams: true });
 
-router.use(authenticate);
+router.use(authenticate, aiUsageQuota);
 
 
 // ==========================================

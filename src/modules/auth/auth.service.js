@@ -1,3 +1,4 @@
+
 import {
     supabaseAdmin,
     createAnonClient,
@@ -35,6 +36,9 @@ function toUser(authUser, profile) {
         full_name: profile.full_name,
         role: profile.role,
         avatar_url: profile.avatar_url,
+        program: profile.program,
+        semester: profile.semester,
+        preferred_language: profile.preferred_language,
         created_at: authUser.created_at,
     };
 }
@@ -186,6 +190,7 @@ export const authService = {
             session: toSession(data.session),
         };
     },
+
     /** Revokes only the current session. Logging out never fails for the user. */
     async logout(accessToken) {
         const { error } = await supabaseAdmin.auth.admin.signOut(accessToken, 'local');
@@ -206,6 +211,63 @@ export const authService = {
             ...user,
             full_name: profile.full_name,
             avatar_url: profile.avatar_url,
+            program: profile.program,
+            semester: profile.semester,
+            preferred_language: profile.preferred_language,
         };
     },
+
+    async forgotPassword({ email }) {
+        const { error } = await createAnonClient().auth.resetPasswordForEmail(
+            email,
+            {
+                redirectTo: process.env.PASSWORD_RESET_REDIRECT_URL,
+            }
+        );
+
+        if (error) throw mapAuthError(error);
+
+        // Do not reveal whether an email address has an account.
+        return {
+            message: 'If an account exists for this email, a reset link will be sent.',
+        };
+    },
+    async deleteAccount({ user }) {
+    const files = await authRepository.getUserDocumentPaths(user.id);
+
+    // Remove the user's stored files before deleting the database account.
+    for (const file of files) {
+        const { error } = await supabaseAdmin.storage
+            .from(file.storage_bucket)
+            .remove([file.storage_path]);
+
+        if (error) {
+            logger.error(
+                { userId: user.id, message: error.message },
+                'Account file deletion failed'
+            );
+
+            throw new ServiceUnavailableError(
+                'Could not delete all stored files. Please try again.'
+            );
+        }
+    }
+
+    const { error } = await supabaseAdmin.auth.admin.deleteUser(user.id);
+
+    if (error) {
+        logger.error(
+            { userId: user.id, message: error.message },
+            'Account deletion failed'
+        );
+
+        throw new ServiceUnavailableError(
+            'Account deletion could not be completed.'
+        );
+    }
+
+    return {
+        message: 'Account and associated data deleted successfully.',
+    };
+},
 };

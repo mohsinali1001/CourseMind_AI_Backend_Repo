@@ -14,5 +14,5 @@ router.use(authenticate, authorize(ROLES.ADMIN));
 router.get('/stats', adminController.stats);
 router.get('/users', validateRequest({ query: listQuerySchema }), adminController.users);
 router.get('/courses', validateRequest({ query: listQuerySchema }), adminController.courses);
-
+router.get('/jobs', adminController.processingMonitor);
 export default router;

@@ -1,6 +1,7 @@
 import { DatabaseError } from '../../shared/errors/index.js';
-
-const PROFILE_COLUMNS = 'id, full_name, role, avatar_url, created_at, updated_at';
+import { supabaseAdmin } from '../../config/supabase.js';
+const PROFILE_COLUMNS =
+    'id, full_name, role, avatar_url, program, semester, preferred_language, created_at, updated_at';
 
 export const authRepository = {
     async findProfileById(db, id) {
@@ -25,4 +26,14 @@ export const authRepository = {
         if (error) throw new DatabaseError(error);
         return data;
     },
+    async getUserDocumentPaths(userId) {
+    const { data, error } = await supabaseAdmin
+        .from('documents')
+        .select('storage_bucket, storage_path')
+        .eq('user_id', userId);
+
+    if (error) throw new DatabaseError(error);
+
+    return data || [];
+},
 };

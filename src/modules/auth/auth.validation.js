@@ -1,3 +1,4 @@
+
 import { z } from 'zod';
 import { nullableText } from '../../shared/validators/common.js';
 
@@ -48,12 +49,34 @@ export const updateProfileSchema = z
             .min(2, 'Full name must be at least 2 characters')
             .max(150, 'Full name must be at most 150 characters')
             .optional(),
+
         avatar_url: z
             .string()
             .trim()
             .url('Avatar must be a valid URL')
             .max(2048)
             .nullish(),
+
+        program: z
+            .string()
+            .trim()
+            .min(2)
+            .max(150)
+            .nullish(),
+
+        semester: z
+            .string()
+            .trim()
+            .min(1)
+            .max(50)
+            .nullish(),
+
+        preferred_language: z
+            .string()
+            .trim()
+            .min(2)
+            .max(30)
+            .optional(),
     })
     .strict()
     .refine((value) => Object.keys(value).length > 0, {
@@ -62,3 +85,7 @@ export const updateProfileSchema = z
 
 // Re-exported so other modules never need to import zod helpers directly.
 export { nullableText };
+
+export const forgotPasswordSchema = z.object({
+    email: emailSchema,
+}).strict();
