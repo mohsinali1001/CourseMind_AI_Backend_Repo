@@ -232,6 +232,18 @@ export const aiController = {
     },
 
 
+    async updateStudyPlanItem(req, res) {
+        const data = await aiService.updateStudyPlanItem(
+            { db: req.db, user: req.user },
+            req.validated.params.id,
+            req.validated.params.itemId,
+            req.validated.body
+        );
+
+        return sendSuccess(res, data);
+    },
+
+
     // ==========================================
     // Quiz Duel
     // ==========================================

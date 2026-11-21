@@ -279,6 +279,19 @@ export const aiService = {
     },
 
 
+    async updateStudyPlanItem(ctx, courseId, itemId, payload) {
+        const course = await courseService.getOwned(ctx, courseId);
+
+        return aiClient.patch(
+            `/internal/courses/${course.id}/agents/study-plan/items/${itemId}`,
+            {
+                user_id: ctx.user.id,
+                ...payload,
+            }
+        );
+    },
+
+
     // ==========================================
     // Quiz Duel
     // ==========================================

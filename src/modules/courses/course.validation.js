@@ -24,6 +24,10 @@ const courseFields = {
         .trim()
         .min(1, 'Title is required')
         .max(200, 'Title must be at most 200 characters'),
+    hours_per_day: z
+    .number()
+    .min(0.5, 'Daily study time must be at least 30 minutes')
+    .max(12, 'Daily study time cannot exceed 12 hours'),
 
     course_code: nullableText('Course code', 50),
     semester: nullableText('Semester', 50),

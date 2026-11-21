@@ -92,10 +92,6 @@ async function request(method, path, { query = {}, body, timeoutMs } = {}) {
 
 export const aiClient = {
     get: (path, query) => request('GET', path, { query }),
-
-    post: (path, body, options = {}) =>
-        request('POST', path, {
-            body,
-            ...options,
-        }),
+    post: (path, body) => request('POST', path, { body }),
+    patch: (path, body) => request('PATCH', path, { body }),
 };

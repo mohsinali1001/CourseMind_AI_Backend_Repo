@@ -5,7 +5,7 @@ import { runPaginatedQuery, buildSearchPattern } from '../../shared/utils/pagina
 const TABLE = 'courses';
 
 const COLUMNS =
-    'id, user_id, title, course_code, description, semester, exam_date, created_at, updated_at';
+    'id, user_id, title, course_code, description, semester, exam_date, hours_per_day, created_at, updated_at';
 
 export const courseRepository = {
     async findManyByUser(db, userId, { from, to, search, sortBy, order }) {

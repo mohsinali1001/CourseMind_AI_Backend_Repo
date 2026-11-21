@@ -24,6 +24,7 @@ import {
     dashboardSchema,
     topicParamsSchema,
     completePlanItemSchema,
+    updatePlanItemSchema,
     startDuelSchema,
     submitDuelAnswerSchema,
     branchPracticeSchema,
@@ -262,6 +263,18 @@ router.post(
         body: completePlanItemSchema,
     }),
     aiController.completeStudyPlanItem
+);
+
+
+router.patch(
+    '/agents/study-plan/items/:itemId',
+    validateRequest({
+        params: idParamSchema.extend({
+            itemId: idParamSchema.shape.id,
+        }),
+        body: updatePlanItemSchema,
+    }),
+    aiController.updateStudyPlanItem
 );
 
 
