@@ -109,6 +109,23 @@ export const aiService = {
     },
 
 
+    // ==========================================
+    // Branch-Based Practice
+    // ==========================================
+
+    async startBranchPractice(ctx, courseId, topicId, payload) {
+        const course = await courseService.getOwned(ctx, courseId);
+
+        return aiClient.post(
+            `/internal/courses/${course.id}/practice/topics/${topicId}/branch-session`,
+            {
+                user_id: ctx.user.id,
+                ...payload,
+            }
+        );
+    },
+
+
     async submitAttempt(ctx, courseId, sessionId, payload) {
         const course = await courseService.getById(ctx, courseId);
 

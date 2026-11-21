@@ -22,3 +22,7 @@ export const submitDuelAnswerSchema = z.object({
     selected_option_id: z.string().uuid(),
     position: z.number().int().min(0).max(8),
 });
+export const branchPracticeSchema = z.object({
+    max_questions_per_topic: z.number().int().min(1).max(20).default(5),
+    max_total_questions: z.number().int().min(1).max(50).default(50),
+}).strict();

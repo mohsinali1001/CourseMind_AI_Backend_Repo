@@ -26,6 +26,7 @@ import {
     completePlanItemSchema,
     startDuelSchema,
     submitDuelAnswerSchema,
+    branchPracticeSchema,
 } from './agents.validation.js';
 
 
@@ -179,6 +180,20 @@ router.post(
         body: submitFormatAttemptSchema,
     }),
     aiController.submitFormatAttempt
+);
+
+
+// ==========================================
+// Branch-Based Practice
+// ==========================================
+
+router.post(
+    '/practice/topics/:topicId/branch-session',
+    validateRequest({
+        params: topicParamsSchema,
+        body: branchPracticeSchema,
+    }),
+    aiController.startBranchPractice
 );
 
 

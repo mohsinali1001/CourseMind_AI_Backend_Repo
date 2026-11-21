@@ -92,6 +92,22 @@ export const aiController = {
     },
 
 
+    // ==========================================
+    // Branch-Based Practice
+    // ==========================================
+
+    async startBranchPractice(req, res) {
+        const data = await aiService.startBranchPractice(
+            { db: req.db, user: req.user },
+            req.validated.params.id,
+            req.validated.params.topicId,
+            req.validated.body
+        );
+
+        return sendSuccess(res, data, { status: 201 });
+    },
+
+
     async submitAttempt(req, res) {
         const data = await aiService.submitAttempt(
             { db: req.db, user: req.user },
