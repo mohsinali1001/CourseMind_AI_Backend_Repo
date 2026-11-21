@@ -1,5 +1,5 @@
 -- ============================================================================
--- COURSEMIND AI - FULL MVP DATABASE SCHEMA + AI LAYER (v2)
+-- COURSEMIND AI - FULL MVP DATABASE SCHEMA + AI LAYER (v2 + PHASE 4 CONSOLIDATED)
 -- Supabase PostgreSQL | Migration from the supplied Week 01 schema
 --
 -- CHANGES IN v2 (everything else is unchanged from the supplied file):
@@ -11,7 +11,12 @@
 --  D. topic_prerequisites   - edges for Breadth-First Search.
 --  E. study_plans / study_plan_items - output of the Goal-Based Agent.
 --  F. topic_ai_stats view   - ONE stats layer every agent/search reads.
---  G. Functions: refresh_topic_progress(), get_topic_subtree()  (DFS rollup),
+--  G. Phase 4: chat answer metadata, multi-type questions, written attempts,
+--     past-paper practice sessions, written-answer grading, chat history indexes,
+--     and mistake follow-up tasks.
+--  I. Phase 4 Task 15: profile fields, source-document question cascade,
+--     and atomic daily AI usage quota enforcement.
+--  H. Functions: refresh_topic_progress(), get_topic_subtree()  (DFS rollup),
 --     plus a cycle guard on syllabus_topics.parent_topic_id.
 --  Rule kept: counts/frequencies/scores come from SQL; AI only ranks/suggests.
 --
@@ -44,9 +49,21 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     role VARCHAR(20) NOT NULL DEFAULT 'user'
         CHECK (role IN ('admin', 'user')),
     avatar_url TEXT,
+    program VARCHAR(150),
+    semester VARCHAR(50),
+    preferred_language VARCHAR(30) NOT NULL DEFAULT 'English',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Phase 4 Task 15.2: additional profile fields (safe for existing databases).
+ALTER TABLE public.profiles
+    ADD COLUMN IF NOT EXISTS program VARCHAR(150);
+ALTER TABLE public.profiles
+    ADD COLUMN IF NOT EXISTS semester VARCHAR(50);
+ALTER TABLE public.profiles
+    ADD COLUMN IF NOT EXISTS preferred_language VARCHAR(30)
+    NOT NULL DEFAULT 'English';
 
 CREATE TABLE IF NOT EXISTS public.courses (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -56,12 +73,65 @@ CREATE TABLE IF NOT EXISTS public.courses (
     description TEXT,
     semester VARCHAR(50),
     exam_date DATE,
+    hours_per_day NUMERIC(4,2) NOT NULL DEFAULT 2.00
+        CHECK (hours_per_day >= 0.5 AND hours_per_day <= 12),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- For databases where courses already existed without exam_date.
 ALTER TABLE public.courses ADD COLUMN IF NOT EXISTS exam_date DATE;
+ALTER TABLE public.courses
+ADD COLUMN IF NOT EXISTS hours_per_day NUMERIC(4,2)
+NOT NULL DEFAULT 2.00
+CHECK (hours_per_day >= 0.5 AND hours_per_day <= 12);
+
+
+-- ---------------------------------------------------------------------------
+-- PHASE 3.1. COURSE AI PRIORITY WEIGHTS
+-- Defaults are also defined in the FastAPI configuration.
+-- ---------------------------------------------------------------------------
+ALTER TABLE public.courses
+ADD COLUMN IF NOT EXISTS ai_priority_weights JSONB
+NOT NULL DEFAULT '{
+    "frequency": 0.35,
+    "marks": 0.25,
+    "syllabus_weight": 0.20,
+    "mastery": 0.20
+}'::JSONB;
+
+-- ---------------------------------------------------------------------------
+-- 1B. AI REQUEST IDEMPOTENCY
+-- Prevents duplicate AI work when the same request is retried.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.ai_idempotency_requests (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    user_id UUID NOT NULL
+        REFERENCES auth.users(id) ON DELETE CASCADE,
+
+    course_id UUID NOT NULL
+        REFERENCES public.courses(id) ON DELETE CASCADE,
+
+    idempotency_key UUID NOT NULL,
+
+    request_hash TEXT NOT NULL,
+
+    status TEXT NOT NULL DEFAULT 'processing'
+        CHECK (status IN ('processing', 'completed', 'failed')),
+
+    response JSONB,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT unique_ai_idempotency_request
+        UNIQUE (user_id, course_id, idempotency_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_idempotency_user_course
+ON public.ai_idempotency_requests(user_id, course_id);
 
 CREATE INDEX IF NOT EXISTS idx_courses_user_id ON public.courses(user_id);
 CREATE INDEX IF NOT EXISTS idx_courses_created_at ON public.courses(created_at DESC);
@@ -84,6 +154,12 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+
+DROP TRIGGER IF EXISTS set_ai_idempotency_requests_updated_at
+    ON public.ai_idempotency_requests;
+CREATE TRIGGER set_ai_idempotency_requests_updated_at
+BEFORE UPDATE ON public.ai_idempotency_requests
+FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 
 DROP TRIGGER IF EXISTS set_profiles_updated_at ON public.profiles;
 CREATE TRIGGER set_profiles_updated_at
@@ -377,7 +453,7 @@ CREATE TABLE IF NOT EXISTS public.syllabus_topics (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     course_id UUID NOT NULL REFERENCES public.courses(id) ON DELETE CASCADE,
     user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-    source_document_id UUID REFERENCES public.documents(id) ON DELETE SET NULL,
+    source_document_id UUID REFERENCES public.documents(id) ON DELETE CASCADE,
     parent_topic_id UUID REFERENCES public.syllabus_topics(id) ON DELETE SET NULL,
     title VARCHAR(250) NOT NULL,
     description TEXT,
@@ -403,6 +479,92 @@ CREATE INDEX IF NOT EXISTS idx_topics_course_position
     ON public.syllabus_topics(course_id, position, created_at);
 CREATE INDEX IF NOT EXISTS idx_topics_parent
     ON public.syllabus_topics(parent_topic_id);
+
+
+-- ---------------------------------------------------------------------------
+-- PHASE 3.2. TOPIC-TO-CHUNK LINKS
+-- Connect syllabus topics to relevant lecture/document text chunks.
+-- Enforce that each linked chunk, document, course, and owner belong together.
+-- ---------------------------------------------------------------------------
+CREATE UNIQUE INDEX IF NOT EXISTS
+    uq_document_chunks_id_document_course_user
+ON public.document_chunks(
+    id,
+    document_id,
+    course_id,
+    user_id
+);
+
+CREATE TABLE IF NOT EXISTS public.topic_chunk_links (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    topic_id UUID NOT NULL,
+    chunk_id UUID NOT NULL,
+    document_id UUID NOT NULL
+        REFERENCES public.documents(id) ON DELETE CASCADE,
+
+    course_id UUID NOT NULL,
+    user_id UUID NOT NULL
+        REFERENCES auth.users(id) ON DELETE CASCADE,
+
+    similarity NUMERIC(6,5)
+        CHECK (similarity IS NULL OR similarity BETWEEN 0 AND 1),
+
+    method VARCHAR(10) NOT NULL DEFAULT 'manual'
+        CHECK (method IN ('manual', 'ai')),
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT topic_chunk_links_topic_course_fk
+        FOREIGN KEY (topic_id, course_id)
+        REFERENCES public.syllabus_topics(id, course_id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT topic_chunk_links_chunk_owner_fk
+        FOREIGN KEY (chunk_id, document_id, course_id, user_id)
+        REFERENCES public.document_chunks(
+            id,
+            document_id,
+            course_id,
+            user_id
+        )
+        ON DELETE CASCADE,
+
+    CONSTRAINT topic_chunk_links_course_user_fk
+        FOREIGN KEY (course_id, user_id)
+        REFERENCES public.courses(id, user_id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT uq_topic_chunk_link
+        UNIQUE (topic_id, chunk_id)
+);
+
+-- Upgrade an already-created Phase 3 table as well as supporting fresh installs.
+-- Remove the previous chunk-only/three-column constraints before replacing them.
+ALTER TABLE public.topic_chunk_links
+    DROP CONSTRAINT IF EXISTS topic_chunk_links_chunk_owner_fk,
+    DROP CONSTRAINT IF EXISTS topic_chunk_links_chunk_id_fkey,
+    ADD CONSTRAINT topic_chunk_links_chunk_owner_fk
+        FOREIGN KEY (chunk_id, document_id, course_id, user_id)
+        REFERENCES public.document_chunks(
+            id,
+            document_id,
+            course_id,
+            user_id
+        )
+        ON DELETE CASCADE;
+
+-- The previous three-column index is no longer needed by the new foreign key.
+DROP INDEX IF EXISTS public.uq_document_chunks_id_course_user;
+
+CREATE INDEX IF NOT EXISTS idx_topic_chunk_links_course_topic
+    ON public.topic_chunk_links(course_id, topic_id);
+
+CREATE INDEX IF NOT EXISTS idx_topic_chunk_links_document
+    ON public.topic_chunk_links(document_id);
+
+CREATE INDEX IF NOT EXISTS idx_topic_chunk_links_user
+    ON public.topic_chunk_links(user_id);
 
 DROP TRIGGER IF EXISTS set_syllabus_topics_updated_at ON public.syllabus_topics;
 CREATE TRIGGER set_syllabus_topics_updated_at
@@ -548,6 +710,20 @@ CREATE TABLE IF NOT EXISTS public.chat_message_sources (
 CREATE INDEX IF NOT EXISTS idx_chat_sources_message
     ON public.chat_message_sources(message_id, source_rank);
 
+-- Phase 4: answer style and evidence metadata for chat responses.
+ALTER TABLE public.chat_messages
+    ADD COLUMN IF NOT EXISTS depth_mode VARCHAR(20)
+        CHECK (depth_mode IS NULL OR depth_mode IN (
+            'short', 'detailed', 'step_by_step'
+        ));
+
+ALTER TABLE public.chat_messages
+    ADD COLUMN IF NOT EXISTS evidence_strength VARCHAR(20)
+        CHECK (evidence_strength IS NULL OR evidence_strength IN (
+            'strong', 'partial', 'insufficient'
+        ));
+
+
 -- ---------------------------------------------------------------------------
 -- 11. GENERATED MCQ QUESTION BANK
 -- Correctness is stored server-side. Do not expose is_correct to the browser
@@ -558,7 +734,7 @@ CREATE TABLE IF NOT EXISTS public.generated_questions (
     course_id UUID NOT NULL REFERENCES public.courses(id) ON DELETE CASCADE,
     user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
     topic_id UUID REFERENCES public.syllabus_topics(id) ON DELETE SET NULL,
-    source_document_id UUID REFERENCES public.documents(id) ON DELETE SET NULL,
+    source_document_id UUID REFERENCES public.documents(id) ON DELETE CASCADE,
     question_text TEXT NOT NULL,
     explanation TEXT NOT NULL,
     difficulty VARCHAR(20) NOT NULL DEFAULT 'medium'
@@ -573,6 +749,54 @@ CREATE TABLE IF NOT EXISTS public.generated_questions (
         REFERENCES public.courses(id, user_id)
         ON DELETE CASCADE
 );
+
+-- Phase 4 Task 15.4: remove generated questions with their source document.
+-- Existing question options and practice attempts continue to cascade through
+-- their own foreign keys to generated_questions.
+ALTER TABLE public.generated_questions
+    DROP CONSTRAINT IF EXISTS generated_questions_source_document_id_fkey;
+ALTER TABLE public.generated_questions
+    ADD CONSTRAINT generated_questions_source_document_id_fkey
+    FOREIGN KEY (source_document_id)
+    REFERENCES public.documents(id)
+    ON DELETE CASCADE;
+
+-- Phase 4: support MCQ, true/false, short-answer and long-answer questions.
+ALTER TABLE public.generated_questions
+    ADD COLUMN IF NOT EXISTS question_type VARCHAR(20)
+        NOT NULL DEFAULT 'mcq';
+
+ALTER TABLE public.generated_questions
+    ADD COLUMN IF NOT EXISTS expected_answer TEXT;
+
+ALTER TABLE public.generated_questions
+    ADD COLUMN IF NOT EXISTS answer_rubric TEXT;
+
+ALTER TABLE public.generated_questions
+    ADD COLUMN IF NOT EXISTS max_marks NUMERIC(7,2)
+        NOT NULL DEFAULT 1;
+
+ALTER TABLE public.generated_questions
+    ADD COLUMN IF NOT EXISTS source_page_start INTEGER;
+
+ALTER TABLE public.generated_questions
+    ADD COLUMN IF NOT EXISTS source_page_end INTEGER;
+
+ALTER TABLE public.generated_questions
+    DROP CONSTRAINT IF EXISTS generated_questions_question_type_check;
+
+ALTER TABLE public.generated_questions
+    ADD CONSTRAINT generated_questions_question_type_check
+    CHECK (question_type IN (
+        'mcq', 'true_false', 'short_answer', 'long_answer'
+    ));
+
+ALTER TABLE public.generated_questions
+    DROP CONSTRAINT IF EXISTS generated_questions_marks_check;
+
+ALTER TABLE public.generated_questions
+    ADD CONSTRAINT generated_questions_marks_check
+    CHECK (max_marks >= 0);
 
 CREATE INDEX IF NOT EXISTS idx_generated_questions_course_topic
     ON public.generated_questions(course_id, topic_id, created_at DESC);
@@ -630,30 +854,66 @@ CREATE INDEX IF NOT EXISTS idx_practice_sessions_topic
 -- Questions assigned to an individual practice session, in display order.
 CREATE TABLE IF NOT EXISTS public.practice_session_questions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-
     session_id UUID NOT NULL
-        REFERENCES public.practice_sessions(id)
-        ON DELETE CASCADE,
-
-    question_id UUID NOT NULL
-        REFERENCES public.generated_questions(id)
-        ON DELETE CASCADE,
-
+        REFERENCES public.practice_sessions(id) ON DELETE CASCADE,
+    question_id UUID
+        REFERENCES public.generated_questions(id) ON DELETE CASCADE,
+    past_paper_question_id UUID
+        REFERENCES public.past_paper_questions(id) ON DELETE CASCADE,
     user_id UUID NOT NULL
-        REFERENCES auth.users(id)
-        ON DELETE CASCADE,
-
-    question_order INTEGER NOT NULL
-        CHECK (question_order > 0),
-
+        REFERENCES auth.users(id) ON DELETE CASCADE,
+    question_order INTEGER NOT NULL CHECK (question_order > 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    CONSTRAINT uq_session_question
-        UNIQUE (session_id, question_id),
-
-    CONSTRAINT uq_session_question_order
-        UNIQUE (session_id, question_order)
+    CONSTRAINT practice_session_question_one_source
+        CHECK (
+            (question_id IS NOT NULL AND past_paper_question_id IS NULL)
+            OR
+            (question_id IS NULL AND past_paper_question_id IS NOT NULL)
+        )
 );
+
+-- Upgrade an existing session-question table without losing its generated-question column.
+ALTER TABLE public.practice_session_questions
+    ADD COLUMN IF NOT EXISTS past_paper_question_id UUID
+        REFERENCES public.past_paper_questions(id) ON DELETE CASCADE;
+
+ALTER TABLE public.practice_session_questions
+    ALTER COLUMN question_id DROP NOT NULL;
+
+ALTER TABLE public.practice_session_questions
+    DROP CONSTRAINT IF EXISTS practice_session_question_one_source;
+
+ALTER TABLE public.practice_session_questions
+    ADD CONSTRAINT practice_session_question_one_source
+    CHECK (
+        (question_id IS NOT NULL AND past_paper_question_id IS NULL)
+        OR
+        (question_id IS NULL AND past_paper_question_id IS NOT NULL)
+    );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_session_generated_question
+    ON public.practice_session_questions(session_id, question_id)
+    WHERE question_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_session_past_paper_question
+    ON public.practice_session_questions(session_id, past_paper_question_id)
+    WHERE past_paper_question_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_session_question_order_phase4
+    ON public.practice_session_questions(session_id, question_order);
+
+CREATE INDEX IF NOT EXISTS idx_session_questions_user
+    ON public.practice_session_questions(user_id, session_id);
+
+ALTER TABLE public.practice_session_questions
+    DROP CONSTRAINT IF EXISTS session_question_paper_owner_fk;
+
+ALTER TABLE public.practice_session_questions
+    ADD CONSTRAINT session_question_paper_owner_fk
+    FOREIGN KEY (past_paper_question_id, user_id)
+    REFERENCES public.past_paper_questions(id, user_id)
+    ON DELETE CASCADE;
 
 CREATE INDEX IF NOT EXISTS idx_session_questions_session
     ON public.practice_session_questions(session_id, question_order);
@@ -695,6 +955,108 @@ CREATE INDEX IF NOT EXISTS idx_practice_attempts_user_answered
     ON public.practice_attempts(user_id, answered_at DESC);
 CREATE INDEX IF NOT EXISTS idx_practice_attempts_question
     ON public.practice_attempts(question_id);
+
+-- Phase 4: support written answers and reviewed past-paper questions.
+ALTER TABLE public.practice_attempts
+    ADD COLUMN IF NOT EXISTS past_paper_question_id UUID
+        REFERENCES public.past_paper_questions(id) ON DELETE CASCADE;
+
+ALTER TABLE public.practice_attempts
+    ADD COLUMN IF NOT EXISTS text_answer TEXT;
+
+ALTER TABLE public.practice_attempts
+    ADD COLUMN IF NOT EXISTS evaluation_feedback TEXT;
+
+ALTER TABLE public.practice_attempts
+    ADD COLUMN IF NOT EXISTS awarded_marks NUMERIC(7,2);
+
+ALTER TABLE public.practice_attempts
+    ADD COLUMN IF NOT EXISTS max_marks NUMERIC(7,2);
+
+ALTER TABLE public.practice_attempts
+    ALTER COLUMN question_id DROP NOT NULL;
+
+ALTER TABLE public.practice_attempts
+    ALTER COLUMN is_correct DROP NOT NULL;
+
+ALTER TABLE public.practice_attempts
+    DROP CONSTRAINT IF EXISTS practice_attempt_one_source_check;
+
+ALTER TABLE public.practice_attempts
+    ADD CONSTRAINT practice_attempt_one_source_check
+    CHECK (
+        (question_id IS NOT NULL AND past_paper_question_id IS NULL)
+        OR
+        (question_id IS NULL AND past_paper_question_id IS NOT NULL)
+    );
+
+ALTER TABLE public.practice_attempts
+    DROP CONSTRAINT IF EXISTS uq_practice_attempt_per_question;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_attempt_generated_question
+    ON public.practice_attempts(session_id, question_id)
+    WHERE question_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_attempt_past_paper_question
+    ON public.practice_attempts(session_id, past_paper_question_id)
+    WHERE past_paper_question_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_attempts_past_paper
+    ON public.practice_attempts(past_paper_question_id)
+    WHERE past_paper_question_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_chat_messages_session_created
+    ON public.chat_messages(session_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_practice_sessions_course_started
+    ON public.practice_sessions(user_id, course_id, started_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_practice_attempts_session
+    ON public.practice_attempts(session_id, answered_at);
+
+
+-- Enforce that a past-paper attempt and its question have the same owner.
+ALTER TABLE public.practice_attempts
+    DROP CONSTRAINT IF EXISTS practice_attempt_paper_owner_fk;
+
+ALTER TABLE public.practice_attempts
+    ADD CONSTRAINT practice_attempt_paper_owner_fk
+    FOREIGN KEY (past_paper_question_id, user_id)
+    REFERENCES public.past_paper_questions(id, user_id)
+    ON DELETE CASCADE;
+
+
+-- ---------------------------------------------------------------------------
+-- 12A. PRACTICE FOLLOW-UP REVISION TASKS FROM MISTAKES
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.practice_follow_up_tasks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    course_id UUID NOT NULL REFERENCES public.courses(id) ON DELETE CASCADE,
+    topic_id UUID REFERENCES public.syllabus_topics(id) ON DELETE SET NULL,
+    practice_session_id UUID
+        REFERENCES public.practice_sessions(id) ON DELETE CASCADE,
+    attempt_id UUID
+        REFERENCES public.practice_attempts(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    description TEXT,
+    task_type VARCHAR(30) NOT NULL DEFAULT 'revisit_mistake'
+        CHECK (task_type IN (
+            'revisit_mistake', 'review_source', 'answer_follow_up'
+        )),
+    status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'completed', 'skipped')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at TIMESTAMPTZ,
+
+    CONSTRAINT practice_follow_up_course_user_fk
+        FOREIGN KEY (course_id, user_id)
+        REFERENCES public.courses(id, user_id)
+        ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_follow_up_user_course
+    ON public.practice_follow_up_tasks(user_id, course_id, status, created_at DESC);
 
 -- ---------------------------------------------------------------------------
 -- 12B. QUIZ DUEL (TIC-TAC-TOE)
@@ -961,46 +1323,99 @@ BEGIN
             t.id AS topic_id,
             t.course_id,
             t.user_id,
-            COUNT(pa.id)::INTEGER AS attempts,
-            COUNT(pa.id) FILTER (WHERE pa.is_correct)::INTEGER AS correct_answers,
+
+            COUNT(pa.id) FILTER (
+                WHERE pa.is_correct IS NOT NULL
+            )::INTEGER AS attempts,
+
+            COUNT(pa.id) FILTER (
+                WHERE pa.is_correct IS TRUE
+            )::INTEGER AS correct_answers,
+
             MAX(pa.answered_at) AS last_practised_at
+
         FROM public.syllabus_topics t
-        LEFT JOIN public.generated_questions gq ON gq.topic_id = t.id
-        LEFT JOIN public.practice_attempts pa ON pa.question_id = gq.id
+
+        LEFT JOIN public.generated_questions gq
+            ON gq.topic_id = t.id
+
+        LEFT JOIN public.practice_attempts pa
+            ON pa.question_id = gq.id
+           AND pa.user_id = t.user_id
+
         WHERE t.user_id = p_user_id
           AND t.course_id = p_course_id
-          AND (p_topic_id IS NULL OR t.id = p_topic_id)
+          AND (
+              p_topic_id IS NULL
+              OR t.id = p_topic_id
+          )
+
         GROUP BY t.id, t.course_id, t.user_id
     ),
+
     calc AS (
         SELECT
             agg.*,
-            CASE WHEN agg.attempts = 0 THEN NULL
-                 ELSE ROUND(100.0 * agg.correct_answers / agg.attempts, 2) END AS accuracy_percentage,
+
+            CASE
+                WHEN agg.attempts = 0 THEN NULL
+                ELSE ROUND(
+                    100.0 * agg.correct_answers / agg.attempts,
+                    2
+                )
+            END AS accuracy_percentage,
+
             CASE
                 WHEN agg.attempts = 0 THEN 'Not Yet Assessed'
-                WHEN 100.0 * agg.correct_answers / agg.attempts >= 80 THEN 'Strong'
-                WHEN 100.0 * agg.correct_answers / agg.attempts >= 50 THEN 'Developing'
+                WHEN 100.0 * agg.correct_answers / agg.attempts >= 80
+                    THEN 'Strong'
+                WHEN 100.0 * agg.correct_answers / agg.attempts >= 50
+                    THEN 'Developing'
                 ELSE 'Weak'
             END AS status
+
         FROM agg
     )
-    INSERT INTO public.topic_progress AS tp
-        (topic_id, course_id, user_id, attempts, correct_answers,
-         accuracy_percentage, last_practised_at, status)
-    SELECT topic_id, course_id, user_id, attempts, correct_answers,
-           accuracy_percentage, last_practised_at, status
+
+    INSERT INTO public.topic_progress AS tp (
+        topic_id,
+        course_id,
+        user_id,
+        attempts,
+        correct_answers,
+        accuracy_percentage,
+        last_practised_at,
+        status
+    )
+
+    SELECT
+        topic_id,
+        course_id,
+        user_id,
+        attempts,
+        correct_answers,
+        accuracy_percentage,
+        last_practised_at,
+        status
     FROM calc
-    ON CONFLICT (topic_id) DO UPDATE SET
-        attempts            = EXCLUDED.attempts,
-        correct_answers     = EXCLUDED.correct_answers,
+
+    ON CONFLICT (topic_id)
+    DO UPDATE SET
+        attempts = EXCLUDED.attempts,
+        correct_answers = EXCLUDED.correct_answers,
         accuracy_percentage = EXCLUDED.accuracy_percentage,
-        last_practised_at   = EXCLUDED.last_practised_at,
-        previous_status     = CASE WHEN tp.status IS DISTINCT FROM EXCLUDED.status
-                                   THEN tp.status ELSE tp.previous_status END,
-        status              = EXCLUDED.status;
+        last_practised_at = EXCLUDED.last_practised_at,
+
+        previous_status = CASE
+            WHEN tp.status IS DISTINCT FROM EXCLUDED.status
+                THEN tp.status
+            ELSE tp.previous_status
+        END,
+
+        status = EXCLUDED.status;
 
     GET DIAGNOSTICS v_rows = ROW_COUNT;
+
     RETURN v_rows;
 END;
 $$;
@@ -1075,9 +1490,17 @@ CREATE TABLE IF NOT EXISTS public.study_plan_items (
     reason TEXT NOT NULL,
     is_done BOOLEAN NOT NULL DEFAULT FALSE,
     done_at TIMESTAMPTZ,
+    task_type VARCHAR(30) NOT NULL DEFAULT 'review'
+        CHECK (task_type IN ('review', 'solve', 'revisit_mistakes')),
+    estimated_minutes INTEGER NOT NULL DEFAULT 20
+        CHECK (estimated_minutes > 0),
+    status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'done', 'skipped', 'rescheduled')),
+    skipped_at TIMESTAMPTZ,
+    rescheduled_from DATE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT study_plan_items_done_consistent CHECK (is_done OR done_at IS NULL),
-    CONSTRAINT uq_study_plan_item UNIQUE (plan_id, topic_id, planned_date),
+    CONSTRAINT uq_study_plan_item UNIQUE (plan_id, topic_id, planned_date, task_type),
     CONSTRAINT study_plan_items_plan_fk
         FOREIGN KEY (plan_id, user_id, course_id)
         REFERENCES public.study_plans(id, user_id, course_id) ON DELETE CASCADE,
@@ -1086,8 +1509,43 @@ CREATE TABLE IF NOT EXISTS public.study_plan_items (
         REFERENCES public.syllabus_topics(id, course_id) ON DELETE CASCADE
 );
 
+-- Upgrade existing installations while keeping the legacy completion columns.
+ALTER TABLE public.study_plan_items
+ADD COLUMN IF NOT EXISTS task_type VARCHAR(30)
+NOT NULL DEFAULT 'review'
+CHECK (task_type IN ('review', 'solve', 'revisit_mistakes'));
+
+ALTER TABLE public.study_plan_items
+ADD COLUMN IF NOT EXISTS estimated_minutes INTEGER
+NOT NULL DEFAULT 20 CHECK (estimated_minutes > 0);
+
+ALTER TABLE public.study_plan_items
+ADD COLUMN IF NOT EXISTS status VARCHAR(20)
+NOT NULL DEFAULT 'pending'
+CHECK (status IN ('pending', 'done', 'skipped', 'rescheduled'));
+
+ALTER TABLE public.study_plan_items
+ADD COLUMN IF NOT EXISTS skipped_at TIMESTAMPTZ;
+
+ALTER TABLE public.study_plan_items
+ADD COLUMN IF NOT EXISTS rescheduled_from DATE;
+
+UPDATE public.study_plan_items
+SET status = CASE WHEN is_done = TRUE THEN 'done' ELSE 'pending' END;
+
+ALTER TABLE public.study_plan_items
+DROP CONSTRAINT IF EXISTS uq_study_plan_item;
+
+ALTER TABLE public.study_plan_items
+ADD CONSTRAINT uq_study_plan_item
+UNIQUE (plan_id, topic_id, planned_date, task_type);
+
+
 CREATE INDEX IF NOT EXISTS idx_study_plan_items_plan_date
     ON public.study_plan_items(plan_id, planned_date, position);
+
+CREATE INDEX IF NOT EXISTS idx_study_plan_items_status
+    ON public.study_plan_items(plan_id, status, planned_date);
 
 -- ---------------------------------------------------------------------------
 -- 14B.5 DFS ROLLUP HELPER
@@ -1169,17 +1627,239 @@ LEFT JOIN LATERAL (
 
 
 -- ---------------------------------------------------------------------------
+-- 14B. PHASE 4 CONSOLIDATION: CHAT HISTORY, PRACTICE OWNERSHIP,
+--      PAST-PAPER WRITTEN ATTEMPTS AND QUESTION PAGE/GRADING METADATA
+-- ---------------------------------------------------------------------------
+
+-- Chat answer metadata constraints (safe to re-run).
+ALTER TABLE public.chat_messages
+    ADD COLUMN IF NOT EXISTS depth_mode VARCHAR(20),
+    ADD COLUMN IF NOT EXISTS evidence_strength VARCHAR(20);
+
+ALTER TABLE public.chat_messages
+    DROP CONSTRAINT IF EXISTS chat_messages_depth_mode_check;
+ALTER TABLE public.chat_messages
+    ADD CONSTRAINT chat_messages_depth_mode_check
+    CHECK (depth_mode IS NULL OR depth_mode IN ('short', 'detailed', 'step_by_step'));
+
+ALTER TABLE public.chat_messages
+    DROP CONSTRAINT IF EXISTS chat_messages_evidence_strength_check;
+ALTER TABLE public.chat_messages
+    ADD CONSTRAINT chat_messages_evidence_strength_check
+    CHECK (evidence_strength IS NULL OR evidence_strength IN ('strong', 'partial', 'insufficient'));
+
+-- Match the requested history index definitions exactly. Preserve source-rank
+-- lookup performance under a separate index name.
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_user_course_updated
+    ON public.chat_sessions(user_id, course_id, updated_at DESC);
+DROP INDEX IF EXISTS public.idx_chat_messages_session_created;
+CREATE INDEX idx_chat_messages_session_created
+    ON public.chat_messages(session_id, user_id, created_at ASC);
+DROP INDEX IF EXISTS public.idx_chat_sources_message;
+CREATE INDEX idx_chat_sources_message
+    ON public.chat_message_sources(message_id, user_id);
+CREATE INDEX IF NOT EXISTS idx_chat_sources_message_rank
+    ON public.chat_message_sources(message_id, source_rank);
+
+-- Composite unique key required by ownership-enforcing generated-question FKs.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_generated_questions_id_user
+    ON public.generated_questions(id, user_id);
+
+-- Question page range validation. Existing null page values remain valid.
+ALTER TABLE public.generated_questions
+    DROP CONSTRAINT IF EXISTS generated_questions_source_page_check;
+ALTER TABLE public.generated_questions
+    ADD CONSTRAINT generated_questions_source_page_check
+    CHECK (
+        (source_page_start IS NULL OR source_page_start > 0)
+        AND (source_page_end IS NULL OR source_page_end > 0)
+        AND (source_page_start IS NULL OR source_page_end IS NULL
+             OR source_page_end >= source_page_start)
+    );
+
+-- Keep the generated question's question-type and marks rules explicit.
+ALTER TABLE public.generated_questions
+    DROP CONSTRAINT IF EXISTS generated_questions_question_type_check;
+ALTER TABLE public.generated_questions
+    ADD CONSTRAINT generated_questions_question_type_check
+    CHECK (question_type IN ('mcq', 'true_false', 'short_answer', 'long_answer'));
+ALTER TABLE public.generated_questions
+    DROP CONSTRAINT IF EXISTS generated_questions_max_marks_check;
+ALTER TABLE public.generated_questions
+    ADD CONSTRAINT generated_questions_max_marks_check
+    CHECK (max_marks IS NULL OR max_marks > 0);
+CREATE INDEX IF NOT EXISTS idx_generated_questions_type
+    ON public.generated_questions(user_id, course_id, question_type);
+
+-- Session questions must belong to the same user as their session and source.
+ALTER TABLE public.practice_session_questions
+    ALTER COLUMN question_id DROP NOT NULL;
+ALTER TABLE public.practice_session_questions
+    ADD COLUMN IF NOT EXISTS past_paper_question_id UUID;
+
+ALTER TABLE public.practice_session_questions
+    DROP CONSTRAINT IF EXISTS practice_session_questions_question_id_fkey;
+ALTER TABLE public.practice_session_questions
+    DROP CONSTRAINT IF EXISTS practice_session_questions_past_paper_question_id_fkey;
+ALTER TABLE public.practice_session_questions
+    DROP CONSTRAINT IF EXISTS practice_session_questions_question_fk;
+ALTER TABLE public.practice_session_questions
+    DROP CONSTRAINT IF EXISTS practice_session_questions_question_user_fk;
+ALTER TABLE public.practice_session_questions
+    DROP CONSTRAINT IF EXISTS session_question_paper_owner_fk;
+ALTER TABLE public.practice_session_questions
+    DROP CONSTRAINT IF EXISTS practice_session_questions_session_user_fk;
+ALTER TABLE public.practice_session_questions
+    DROP CONSTRAINT IF EXISTS practice_session_questions_generated_fk;
+ALTER TABLE public.practice_session_questions
+    DROP CONSTRAINT IF EXISTS practice_session_questions_paper_owner_fk;
+ALTER TABLE public.practice_session_questions
+    DROP CONSTRAINT IF EXISTS practice_session_questions_one_source_check;
+ALTER TABLE public.practice_session_questions
+    DROP CONSTRAINT IF EXISTS practice_session_question_one_source;
+
+ALTER TABLE public.practice_session_questions
+    ADD CONSTRAINT practice_session_questions_session_user_fk
+    FOREIGN KEY (session_id, user_id)
+    REFERENCES public.practice_sessions(id, user_id) ON DELETE CASCADE;
+ALTER TABLE public.practice_session_questions
+    ADD CONSTRAINT practice_session_questions_generated_fk
+    FOREIGN KEY (question_id, user_id)
+    REFERENCES public.generated_questions(id, user_id) ON DELETE CASCADE;
+ALTER TABLE public.practice_session_questions
+    ADD CONSTRAINT practice_session_questions_paper_owner_fk
+    FOREIGN KEY (past_paper_question_id, user_id)
+    REFERENCES public.past_paper_questions(id, user_id) ON DELETE CASCADE;
+ALTER TABLE public.practice_session_questions
+    ADD CONSTRAINT practice_session_questions_one_source_check
+    CHECK (
+        (question_id IS NOT NULL AND past_paper_question_id IS NULL)
+        OR (question_id IS NULL AND past_paper_question_id IS NOT NULL)
+    );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_practice_session_question
+    ON public.practice_session_questions(session_id, question_id)
+    WHERE question_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_practice_session_question_order
+    ON public.practice_session_questions(session_id, question_order);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_practice_session_questions_paper_unique
+    ON public.practice_session_questions(session_id, past_paper_question_id)
+    WHERE past_paper_question_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_practice_session_questions_session
+    ON public.practice_session_questions(session_id, question_order);
+CREATE INDEX IF NOT EXISTS idx_practice_session_questions_user
+    ON public.practice_session_questions(user_id, created_at DESC);
+
+-- Practice attempts: support either generated or past-paper questions, while
+-- enforcing that the selected question belongs to the same user.
+ALTER TABLE public.practice_attempts
+    ADD COLUMN IF NOT EXISTS response_text TEXT,
+    ADD COLUMN IF NOT EXISTS grading_status VARCHAR(20) NOT NULL DEFAULT 'graded',
+    ADD COLUMN IF NOT EXISTS marks_awarded NUMERIC(6,2),
+    ADD COLUMN IF NOT EXISTS text_answer TEXT,
+    ADD COLUMN IF NOT EXISTS evaluation_feedback TEXT,
+    ADD COLUMN IF NOT EXISTS awarded_marks NUMERIC(7,2),
+    ADD COLUMN IF NOT EXISTS max_marks NUMERIC(7,2),
+    ADD COLUMN IF NOT EXISTS past_paper_question_id UUID;
+
+ALTER TABLE public.practice_attempts
+    ALTER COLUMN question_id DROP NOT NULL,
+    ALTER COLUMN is_correct DROP NOT NULL;
+
+ALTER TABLE public.practice_attempts
+    DROP CONSTRAINT IF EXISTS practice_attempts_question_id_fkey;
+ALTER TABLE public.practice_attempts
+    DROP CONSTRAINT IF EXISTS practice_attempts_past_paper_question_id_fkey;
+ALTER TABLE public.practice_attempts
+    DROP CONSTRAINT IF EXISTS practice_attempt_paper_owner_fk;
+ALTER TABLE public.practice_attempts
+    DROP CONSTRAINT IF EXISTS practice_attempt_one_source_check;
+ALTER TABLE public.practice_attempts
+    DROP CONSTRAINT IF EXISTS practice_attempts_grading_status_check;
+ALTER TABLE public.practice_attempts
+    DROP CONSTRAINT IF EXISTS practice_attempts_marks_awarded_check;
+
+ALTER TABLE public.practice_attempts
+    ADD CONSTRAINT practice_attempts_generated_question_owner_fk
+    FOREIGN KEY (question_id, user_id)
+    REFERENCES public.generated_questions(id, user_id) ON DELETE CASCADE;
+ALTER TABLE public.practice_attempts
+    ADD CONSTRAINT practice_attempt_paper_owner_fk
+    FOREIGN KEY (past_paper_question_id, user_id)
+    REFERENCES public.past_paper_questions(id, user_id) ON DELETE CASCADE;
+ALTER TABLE public.practice_attempts
+    ADD CONSTRAINT practice_attempt_one_source_check
+    CHECK (
+        (question_id IS NOT NULL AND past_paper_question_id IS NULL)
+        OR (question_id IS NULL AND past_paper_question_id IS NOT NULL)
+    );
+ALTER TABLE public.practice_attempts
+    ADD CONSTRAINT practice_attempts_grading_status_check
+    CHECK (grading_status IN ('graded', 'pending_review'));
+ALTER TABLE public.practice_attempts
+    ADD CONSTRAINT practice_attempts_marks_awarded_check
+    CHECK (marks_awarded IS NULL OR marks_awarded >= 0);
+
+DROP INDEX IF EXISTS public.uq_practice_attempt_per_question;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_attempt_generated_question
+    ON public.practice_attempts(session_id, question_id)
+    WHERE question_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_attempt_past_paper_question
+    ON public.practice_attempts(session_id, past_paper_question_id)
+    WHERE past_paper_question_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_practice_attempts_session_answered
+    ON public.practice_attempts(session_id, answered_at DESC);
+CREATE INDEX IF NOT EXISTS idx_practice_attempts_user_correct
+    ON public.practice_attempts(user_id, is_correct, answered_at DESC);
+
+-- Dedicated written-answer records for reviewed past-paper questions.
+CREATE TABLE IF NOT EXISTS public.past_paper_practice_attempts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    session_id UUID NOT NULL,
+    past_paper_question_id UUID NOT NULL,
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    response_text TEXT NOT NULL CHECK (length(trim(response_text)) > 0),
+    self_assessment VARCHAR(20)
+        CHECK (self_assessment IS NULL OR self_assessment IN
+            ('needs_review', 'partially_understood', 'understood')),
+    response_time_seconds INTEGER
+        CHECK (response_time_seconds IS NULL OR response_time_seconds >= 0),
+    answered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT past_paper_attempt_session_user_fk
+        FOREIGN KEY (session_id, user_id)
+        REFERENCES public.practice_sessions(id, user_id) ON DELETE CASCADE,
+    CONSTRAINT past_paper_attempt_question_owner_fk
+        FOREIGN KEY (past_paper_question_id, user_id)
+        REFERENCES public.past_paper_questions(id, user_id) ON DELETE CASCADE,
+    CONSTRAINT uq_past_paper_attempt_per_question
+        UNIQUE (session_id, past_paper_question_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_past_paper_questions_course_review
+    ON public.past_paper_questions(course_id, review_status, paper_year DESC);
+CREATE INDEX IF NOT EXISTS idx_past_paper_attempts_user_answered
+    ON public.past_paper_practice_attempts(user_id, answered_at DESC);
+CREATE INDEX IF NOT EXISTS idx_past_paper_attempts_session
+    ON public.past_paper_practice_attempts(session_id);
+CREATE INDEX IF NOT EXISTS idx_practice_attempts_session_answered
+    ON public.practice_attempts(session_id, answered_at DESC);
+CREATE INDEX IF NOT EXISTS idx_practice_attempts_user_correct
+    ON public.practice_attempts(user_id, is_correct, answered_at DESC);
+
+-- ---------------------------------------------------------------------------
 -- 15. ROW LEVEL SECURITY
 -- Enable RLS on every application table.
 -- Internal job/chunk/chat/answer records are read-only or inaccessible to
 -- authenticated clients where writes must be performed by trusted services.
 -- ---------------------------------------------------------------------------
+ALTER TABLE public.ai_idempotency_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.courses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.processing_jobs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.document_chunks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.syllabus_topics ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.topic_chunk_links ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.past_paper_questions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.question_topic_mappings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.chat_sessions ENABLE ROW LEVEL SECURITY;
@@ -1189,6 +1869,9 @@ ALTER TABLE public.generated_questions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.question_options ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.practice_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.practice_attempts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.practice_session_questions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.past_paper_practice_attempts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.practice_follow_up_tasks ENABLE ROW LEVEL SECURITY;
 
 -- Drop/recreate named policies so this migration can be safely re-run.
 DO $$
@@ -1201,10 +1884,10 @@ BEGIN
         WHERE schemaname = 'public'
           AND tablename IN (
             'profiles','courses','documents','processing_jobs','document_chunks',
-            'syllabus_topics','past_paper_questions','question_topic_mappings',
+            'syllabus_topics','topic_chunk_links','past_paper_questions','question_topic_mappings',
             'chat_sessions','chat_messages','chat_message_sources',
             'generated_questions','question_options','practice_sessions',
-            'practice_attempts','topic_progress','topic_prerequisites',
+            'practice_attempts','practice_session_questions','past_paper_practice_attempts','practice_follow_up_tasks','topic_progress','topic_prerequisites',
             'study_plans','study_plan_items'
           )
     LOOP
@@ -1258,6 +1941,24 @@ FOR ALL TO authenticated
 USING (user_id = (SELECT auth.uid()) OR public.is_admin())
 WITH CHECK (user_id = (SELECT auth.uid()) OR public.is_admin());
 
+
+-- Topic-chunk links: authenticated owners/admins can manage their own links.
+DROP POLICY IF EXISTS topic_chunk_links_owner_policy
+ON public.topic_chunk_links;
+
+CREATE POLICY topic_chunk_links_owner_policy
+ON public.topic_chunk_links
+FOR ALL
+TO authenticated
+USING (
+    user_id = (SELECT auth.uid())
+    OR public.is_admin()
+)
+WITH CHECK (
+    user_id = (SELECT auth.uid())
+    OR public.is_admin()
+);
+
 -- Past-paper questions and mappings: students can review/correct their own data.
 CREATE POLICY past_paper_questions_owner_policy ON public.past_paper_questions
 FOR ALL TO authenticated
@@ -1309,17 +2010,134 @@ CREATE POLICY practice_attempts_select_policy ON public.practice_attempts
 FOR SELECT TO authenticated
 USING (user_id = (SELECT auth.uid()) OR public.is_admin());
 
+CREATE POLICY practice_session_questions_select_own
+ON public.practice_session_questions
+FOR SELECT TO authenticated
+USING (user_id = (SELECT auth.uid()) OR public.is_admin());
+
+CREATE POLICY practice_session_questions_insert_own
+ON public.practice_session_questions
+FOR INSERT TO authenticated
+WITH CHECK (user_id = (SELECT auth.uid()));
+
+CREATE POLICY past_paper_attempts_select_own
+ON public.past_paper_practice_attempts
+FOR SELECT TO authenticated
+USING (user_id = (SELECT auth.uid()) OR public.is_admin());
+
+CREATE POLICY past_paper_attempts_insert_own
+ON public.past_paper_practice_attempts
+FOR INSERT TO authenticated
+WITH CHECK (user_id = (SELECT auth.uid()));
+
+CREATE POLICY "Users can read their own follow up tasks"
+ON public.practice_follow_up_tasks
+FOR SELECT
+TO authenticated
+USING (user_id = (SELECT auth.uid()));
+
+-- ---------------------------------------------------------------------------
+-- 15.5. DAILY AI USAGE QUOTA
+-- The backend consumes quota through one atomic, concurrency-safe function.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.ai_usage_daily (
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    usage_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    request_count INTEGER NOT NULL DEFAULT 0
+        CHECK (request_count >= 0),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, usage_date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_usage_daily_date
+    ON public.ai_usage_daily(usage_date);
+
+ALTER TABLE public.ai_usage_daily ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.ai_usage_daily FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.ai_usage_daily TO service_role;
+
+-- Atomic quota consumption. The upsert locks the user's daily row, so
+-- concurrent requests cannot exceed the configured daily limit.
+CREATE OR REPLACE FUNCTION public.consume_ai_usage(
+    p_user_id UUID,
+    p_daily_limit INTEGER
+)
+RETURNS TABLE (
+    allowed BOOLEAN,
+    requests_used INTEGER,
+    daily_limit INTEGER
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    current_count INTEGER;
+BEGIN
+    IF p_daily_limit IS NULL OR p_daily_limit < 1 THEN
+        RAISE EXCEPTION 'Daily AI limit must be at least 1.';
+    END IF;
+
+    IF p_user_id IS NULL THEN
+        RAISE EXCEPTION 'User ID is required.';
+    END IF;
+
+    INSERT INTO public.ai_usage_daily (
+        user_id,
+        usage_date,
+        request_count
+    )
+    VALUES (
+        p_user_id,
+        CURRENT_DATE,
+        1
+    )
+    ON CONFLICT (user_id, usage_date)
+    DO UPDATE SET
+        request_count = public.ai_usage_daily.request_count + 1,
+        updated_at = NOW()
+    WHERE public.ai_usage_daily.request_count < p_daily_limit
+    RETURNING request_count INTO current_count;
+
+    IF current_count IS NOT NULL THEN
+        RETURN QUERY SELECT TRUE, current_count, p_daily_limit;
+    ELSE
+        SELECT usage.request_count
+        INTO current_count
+        FROM public.ai_usage_daily AS usage
+        WHERE usage.user_id = p_user_id
+          AND usage.usage_date = CURRENT_DATE;
+
+        RETURN QUERY SELECT FALSE, current_count, p_daily_limit;
+    END IF;
+END;
+$$;
+
+-- Only the trusted backend service role may consume AI quota.
+REVOKE ALL ON FUNCTION public.consume_ai_usage(UUID, INTEGER)
+    FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.consume_ai_usage(UUID, INTEGER)
+    TO service_role;
+
 -- ---------------------------------------------------------------------------
 -- 16. TABLE PRIVILEGES
 -- Revoke broad defaults and grant only what the application needs.
 -- service_role bypasses RLS and is used only on trusted server/worker code.
 -- ---------------------------------------------------------------------------
+-- Idempotency records are managed only by the trusted backend.
+REVOKE ALL ON public.ai_idempotency_requests FROM anon, authenticated;
+GRANT ALL ON public.ai_idempotency_requests TO service_role;
+GRANT ALL ON public.topic_chunk_links TO service_role;
+GRANT ALL ON public.practice_follow_up_tasks TO service_role;
+
 REVOKE ALL ON public.profiles FROM anon, authenticated;
 REVOKE ALL ON public.courses FROM anon, authenticated;
 REVOKE ALL ON public.documents FROM anon, authenticated;
 REVOKE ALL ON public.processing_jobs FROM anon, authenticated;
+
 REVOKE ALL ON public.document_chunks FROM anon, authenticated;
 REVOKE ALL ON public.syllabus_topics FROM anon, authenticated;
+REVOKE ALL ON public.topic_chunk_links FROM anon, authenticated;
 REVOKE ALL ON public.past_paper_questions FROM anon, authenticated;
 REVOKE ALL ON public.question_topic_mappings FROM anon, authenticated;
 REVOKE ALL ON public.chat_sessions FROM anon, authenticated;
@@ -1329,13 +2147,23 @@ REVOKE ALL ON public.generated_questions FROM anon, authenticated;
 REVOKE ALL ON public.question_options FROM anon, authenticated;
 REVOKE ALL ON public.practice_sessions FROM anon, authenticated;
 REVOKE ALL ON public.practice_attempts FROM anon, authenticated;
+REVOKE ALL ON public.practice_session_questions FROM anon, authenticated;
+REVOKE ALL ON public.past_paper_practice_attempts FROM anon, authenticated;
+REVOKE ALL ON public.practice_follow_up_tasks FROM anon, authenticated;
+
+-- Practice history: clients can read and assign their own session questions;
+-- written past-paper answers are owner-scoped. Trusted backend keeps full access.
+GRANT ALL ON public.practice_session_questions TO service_role;
+GRANT ALL ON public.past_paper_practice_attempts TO service_role;
+GRANT SELECT, INSERT ON public.practice_session_questions TO authenticated;
+GRANT SELECT, INSERT ON public.past_paper_practice_attempts TO authenticated;
 
 -- Week 01 profile/course permissions retained with protected role column.
 GRANT SELECT ON public.profiles TO authenticated;
-GRANT UPDATE (full_name, avatar_url) ON public.profiles TO authenticated;
+GRANT UPDATE (full_name, avatar_url, program, semester, preferred_language) ON public.profiles TO authenticated;
 
 GRANT SELECT, INSERT, DELETE ON public.courses TO authenticated;
-GRANT UPDATE (title, course_code, description, semester, exam_date) ON public.courses TO authenticated;
+GRANT UPDATE (title, course_code, description, semester, exam_date, ai_priority_weights) ON public.courses TO authenticated;
 
 -- Documents and chunks are readable by owner; mutations go through trusted API.
 GRANT SELECT ON public.documents TO authenticated;
@@ -1343,6 +2171,7 @@ GRANT SELECT ON public.document_chunks TO authenticated;
 
 -- Student-editable academic review data.
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.syllabus_topics TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.topic_chunk_links TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.past_paper_questions TO authenticated;
 GRANT SELECT, INSERT, DELETE ON public.question_topic_mappings TO authenticated;
 
@@ -1359,6 +2188,7 @@ GRANT SELECT (id, question_id, option_text, option_order)
 -- Practice sessions can be viewed by owner; trusted backend writes scored attempts.
 GRANT SELECT ON public.practice_sessions TO authenticated;
 GRANT SELECT ON public.practice_attempts TO authenticated;
+GRANT SELECT ON public.practice_follow_up_tasks TO authenticated;
 
 -- Explicitly ensure internal queue has no client grants.
 REVOKE ALL ON public.processing_jobs FROM anon, authenticated;
@@ -1409,7 +2239,8 @@ GRANT SELECT ON public.topic_progress TO authenticated;
 GRANT SELECT, INSERT, DELETE ON public.topic_prerequisites TO authenticated;
 GRANT SELECT ON public.study_plans TO authenticated;
 GRANT SELECT ON public.study_plan_items TO authenticated;
-GRANT UPDATE (is_done, done_at) ON public.study_plan_items TO authenticated;
+GRANT UPDATE (is_done, done_at, status, skipped_at, rescheduled_from)
+    ON public.study_plan_items TO authenticated;
 
 GRANT ALL ON public.topic_progress, public.topic_prerequisites,
              public.study_plans, public.study_plan_items TO service_role;
@@ -1485,7 +2316,87 @@ USING (
 -- ---------------------------------------------------------------------------
 NOTIFY pgrst, 'reload schema';
 
+
+-- ---------------------------------------------------------------------------
+-- 15.6. WORKER HEARTBEATS
+-- Heartbeat records are written and monitored by trusted backend workers.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.worker_heartbeats (
+    worker_id TEXT PRIMARY KEY,
+    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_worker_heartbeats_last_seen
+    ON public.worker_heartbeats(last_seen_at DESC);
+
+-- Worker heartbeat data must not be accessible to client-side roles.
+ALTER TABLE public.worker_heartbeats ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.worker_heartbeats FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.worker_heartbeats TO service_role;
+
+-- ---------------------------------------------------------------------------
+-- 15.7. USER NOTIFICATIONS
+-- Trusted backend workers create notifications; users can read their own
+-- notifications and update only their read-state fields.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.notifications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL
+        REFERENCES auth.users(id) ON DELETE CASCADE,
+    document_id UUID
+        REFERENCES public.documents(id) ON DELETE CASCADE,
+    notification_type VARCHAR(40) NOT NULL
+        CHECK (notification_type IN (
+            'document_ready',
+            'document_failed'
+        )),
+    title VARCHAR(200) NOT NULL,
+    message TEXT NOT NULL,
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    read_at TIMESTAMPTZ,
+    metadata JSONB NOT NULL DEFAULT '{}'::JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT notification_read_consistency
+        CHECK (is_read OR read_at IS NULL)
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user_created
+    ON public.notifications(user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user_unread
+    ON public.notifications(user_id, is_read)
+    WHERE is_read = FALSE;
+
+ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS notifications_select_own
+    ON public.notifications;
+CREATE POLICY notifications_select_own
+    ON public.notifications
+    FOR SELECT
+    TO authenticated
+    USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS notifications_update_own
+    ON public.notifications;
+CREATE POLICY notifications_update_own
+    ON public.notifications
+    FOR UPDATE
+    TO authenticated
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
+
+-- No client-side INSERT policy. Clients may only read notifications and
+-- update their read state; trusted backend workers create the records.
+REVOKE ALL ON public.notifications FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.notifications TO authenticated;
+GRANT UPDATE (is_read, read_at) ON public.notifications TO authenticated;
+GRANT ALL ON public.notifications TO service_role;
+
 COMMIT;
+
+
 
 -- ============================================================================
 -- POST-RUN CHECKS (run separately after the transaction)
@@ -1497,3 +2408,7 @@ COMMIT;
 -- SELECT * FROM public.topic_frequency LIMIT 10;
 -- SELECT * FROM public.topic_performance LIMIT 10;
 -- SELECT * FROM public.topic_ai_stats LIMIT 10;
+-- SELECT * FROM public.topic_chunk_links LIMIT 10;
+-- SELECT * FROM public.practice_session_questions LIMIT 10;
+-- SELECT * FROM public.past_paper_practice_attempts LIMIT 10;
+-- SELECT id, title, ai_priority_weights FROM public.courses LIMIT 10;
