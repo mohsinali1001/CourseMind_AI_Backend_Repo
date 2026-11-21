@@ -12,3 +12,7 @@ export const chatSchema = z.object({
         'step_by_step',
     ]).default('detailed'),
 }).strict();
+
+export const activityHistoryQuerySchema = z.object({
+    limit: z.coerce.number().int().min(1).max(100).default(30),
+}).strict();

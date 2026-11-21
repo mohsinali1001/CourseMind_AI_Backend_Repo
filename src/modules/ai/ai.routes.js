@@ -25,6 +25,7 @@ import {
     topicParamsSchema,
     completePlanItemSchema,
     updatePlanItemSchema,
+    activityHistoryQuerySchema,
     startDuelSchema,
     submitDuelAnswerSchema,
     branchPracticeSchema,
@@ -209,6 +210,25 @@ router.post(
         body: dashboardSchema,
     }),
     aiController.agentDashboard
+);
+
+
+router.get(
+    '/agents/course-dashboard',
+    validateRequest({
+        params: idParamSchema,
+    }),
+    aiController.courseDashboard
+);
+
+
+router.get(
+    '/activity-history',
+    validateRequest({
+        params: idParamSchema,
+        query: activityHistoryQuerySchema,
+    }),
+    aiController.activityHistory
 );
 
 

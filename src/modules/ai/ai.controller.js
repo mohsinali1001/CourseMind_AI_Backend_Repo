@@ -269,4 +269,21 @@ export const aiController = {
         return sendSuccess(res, data);
     },
 
+    async courseDashboard(req, res) {
+    const data = await aiService.getCourseDashboard(
+        { db: req.db, user: req.user },
+        req.validated.params.id
+    );
+
+    return sendSuccess(res, data);
+},
+async activityHistory(req, res) {
+    const data = await aiService.getActivityHistory(
+        { db: req.db, user: req.user },
+        req.validated.params.id,
+        req.validated.query.limit
+    );
+
+    return sendSuccess(res, data);
+},
 };

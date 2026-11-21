@@ -1,7 +1,7 @@
 
 import { courseService } from '../courses/course.service.js';
 import { aiClient } from './ai.client.js';
-
+import { aiActivityRepository } from './ai.activity.repository.js';
 
 export const aiService = {
 
@@ -322,5 +322,89 @@ export const aiService = {
             }
         );
     },
+
+
+async getActivityHistory(ctx, courseId, limit = 30) {
+    const course = await courseService.getOwned(ctx, courseId);
+
+    const [sessions, completedTasks] = await Promise.all([
+        aiActivityRepository.getPracticeSessions(
+            ctx.db,
+            ctx.user.id,
+            course.id,
+            limit
+        ),
+
+        aiActivityRepository.getCompletedTasks(
+            ctx.db,
+            ctx.user.id,
+            course.id,
+            limit
+        ),
+    ]);
+
+    const topicIds = [
+        ...new Set([
+            ...sessions.map(item => item.topic_id),
+            ...completedTasks.map(item => item.topic_id),
+        ].filter(Boolean)),
+    ];
+
+    const topics = await aiActivityRepository.getTopicNames(
+        ctx.db,
+        ctx.user.id,
+        course.id,
+        topicIds
+    );
+
+    const topicMap = new Map(
+        topics.map(topic => [topic.id, topic.title])
+    );
+
+    const practiceActivities = sessions.map(session => ({
+        id: session.id,
+        activity_type: 'practice_session',
+        title: session.topic_id
+            ? `Practice: ${topicMap.get(session.topic_id) || 'Topic'}`
+            : 'General practice session',
+        topic_id: session.topic_id,
+        topic_title: session.topic_id
+            ? topicMap.get(session.topic_id) || null
+            : null,
+        status: session.status,
+        total_questions: session.total_questions,
+        correct_answers: session.correct_answers,
+        accuracy_percentage: session.accuracy_percentage,
+        activity_date: session.completed_at || session.started_at,
+    }));
+
+    const taskActivities = completedTasks.map(task => ({
+        id: task.id,
+        activity_type: 'revision_task',
+        title: `${task.task_type || 'Revision'} completed`,
+        topic_id: task.topic_id,
+        topic_title: topicMap.get(task.topic_id) || null,
+        task_type: task.task_type,
+        estimated_minutes: task.estimated_minutes,
+        status: 'done',
+        planned_date: task.planned_date,
+        activity_date: task.done_at || task.created_at,
+    }));
+
+    const activities = [
+        ...practiceActivities,
+        ...taskActivities,
+    ];
+
+    activities.sort((a, b) => {
+        return new Date(b.activity_date) - new Date(a.activity_date);
+    });
+
+    return {
+        course_id: course.id,
+        total: activities.length,
+        activities: activities.slice(0, limit),
+    };
+},
 
 };
