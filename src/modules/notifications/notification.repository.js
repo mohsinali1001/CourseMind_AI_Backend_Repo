@@ -25,6 +25,18 @@ export const notificationRepository = {
         return data || [];
     },
 
+    async countUnread(db, userId) {
+        const { count, error } = await db
+            .from('notifications')
+            .select('id', { count: 'exact', head: true })
+            .eq('user_id', userId)
+            .eq('is_read', false);
+
+        if (error) throw new DatabaseError(error);
+
+        return count || 0;
+    },
+
     async markRead(db, userId, notificationId) {
         const { data, error } = await db
             .from('notifications')

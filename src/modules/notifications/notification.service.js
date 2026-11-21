@@ -3,17 +3,15 @@ import { NotFoundError } from '../../shared/errors/index.js';
 
 export const notificationService = {
     async list(ctx, limit = 30) {
-        const notifications = await notificationRepository.findMany(
-            ctx.db,
-            ctx.user.id,
-            limit
-        );
+        const [notifications, unreadCount] = await Promise.all([
+            notificationRepository.findMany(ctx.db, ctx.user.id, limit),
+            // Count all unread items, not only the ones on this page.
+            notificationRepository.countUnread(ctx.db, ctx.user.id),
+        ]);
 
         return {
             notifications,
-            unread_count: notifications.filter(
-                item => !item.is_read
-            ).length,
+            unread_count: unreadCount,
         };
     },
 

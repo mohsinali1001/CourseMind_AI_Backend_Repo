@@ -59,11 +59,11 @@ router.get(
 
 router.post(
     '/chat',
-    aiUsageQuota,
     validateRequest({
         params: idParamSchema,
         body: chatSchema,
     }),
+    aiUsageQuota,
     aiController.chat
 );
 
@@ -98,11 +98,11 @@ router.get(
 
 router.post(
     '/practice/generate',
-    aiUsageQuota,
     validateRequest({
         params: idParamSchema,
         body: generateQuestionsSchema,
     }),
+    aiUsageQuota,
     aiController.generateQuestions
 );
 
@@ -158,11 +158,11 @@ router.post(
 
 router.post(
     '/practice/formats/generate',
-    aiUsageQuota,
     validateRequest({
         params: idParamSchema,
         body: generateFormatQuestionsSchema,
     }),
+    aiUsageQuota,
     aiController.generateFormatQuestions
 );
 
