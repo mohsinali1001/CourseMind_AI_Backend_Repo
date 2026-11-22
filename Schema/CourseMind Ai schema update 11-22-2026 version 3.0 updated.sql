@@ -1779,6 +1779,10 @@ ALTER TABLE public.practice_attempts
 ALTER TABLE public.practice_attempts
     DROP CONSTRAINT IF EXISTS practice_attempts_marks_awarded_check;
 
+-- Make reruns safe when this constraint already exists.
+ALTER TABLE public.practice_attempts
+    DROP CONSTRAINT IF EXISTS practice_attempts_generated_question_owner_fk;
+
 ALTER TABLE public.practice_attempts
     ADD CONSTRAINT practice_attempts_generated_question_owner_fk
     FOREIGN KEY (question_id, user_id)
