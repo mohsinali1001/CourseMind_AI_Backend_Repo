@@ -1779,10 +1779,6 @@ ALTER TABLE public.practice_attempts
 ALTER TABLE public.practice_attempts
     DROP CONSTRAINT IF EXISTS practice_attempts_marks_awarded_check;
 
--- Make reruns safe when this constraint already exists.
-ALTER TABLE public.practice_attempts
-    DROP CONSTRAINT IF EXISTS practice_attempts_generated_question_owner_fk;
-
 ALTER TABLE public.practice_attempts
     ADD CONSTRAINT practice_attempts_generated_question_owner_fk
     FOREIGN KEY (question_id, user_id)
@@ -2455,5 +2451,50 @@ CREATE INDEX IF NOT EXISTS idx_profiles_suspended
 -- Students can only update the columns granted earlier (name, avatar, program,
 -- semester, language). The new columns are deliberately NOT granted, so only
 -- the trusted backend (service role) can suspend or restore an account.
+
+COMMIT;
+
+
+-- ============================================================================
+-- ML model registry (applied from Schema/migrations/002_ml_models.sql)
+-- ============================================================================
+
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS public.ml_models (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    course_id UUID NOT NULL REFERENCES public.courses(id) ON DELETE CASCADE,
+    model_type VARCHAR(30) NOT NULL
+        CHECK (model_type IN ('topic_classifier', 'difficulty', 'performance', 'patterns')),
+    algorithm VARCHAR(60) NOT NULL,
+    version INTEGER NOT NULL CHECK (version > 0),
+    n_training_samples INTEGER NOT NULL CHECK (n_training_samples >= 0),
+    metrics JSONB NOT NULL DEFAULT '{}'::JSONB,       -- accuracy, macro-F1, confusion matrix ...
+    comparison JSONB NOT NULL DEFAULT '[]'::JSONB,    -- every candidate model and its score
+    artifact_path TEXT NOT NULL,                      -- joblib file in private storage
+    is_active BOOLEAN NOT NULL DEFAULT FALSE,
+    trained_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_ml_model_version
+        UNIQUE (user_id, course_id, model_type, version)
+);
+
+-- Only one active model per student, course and model type.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_ml_models_one_active
+    ON public.ml_models (user_id, course_id, model_type)
+    WHERE is_active;
+
+CREATE INDEX IF NOT EXISTS idx_ml_models_course_type
+    ON public.ml_models (course_id, model_type, version DESC);
+
+ALTER TABLE public.ml_models ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS ml_models_owner_select ON public.ml_models;
+CREATE POLICY ml_models_owner_select ON public.ml_models
+    FOR SELECT TO authenticated
+    USING (user_id = (SELECT auth.uid()));
+
+-- Read-only for students; only the backend (service role) trains and activates.
+GRANT SELECT ON public.ml_models TO authenticated;
 
 COMMIT;
