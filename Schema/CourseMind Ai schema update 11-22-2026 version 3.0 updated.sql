@@ -1779,6 +1779,10 @@ ALTER TABLE public.practice_attempts
 ALTER TABLE public.practice_attempts
     DROP CONSTRAINT IF EXISTS practice_attempts_marks_awarded_check;
 
+-- Make reruns safe when this constraint already exists.
+ALTER TABLE public.practice_attempts
+    DROP CONSTRAINT IF EXISTS practice_attempts_generated_question_owner_fk;
+
 ALTER TABLE public.practice_attempts
     ADD CONSTRAINT practice_attempts_generated_question_owner_fk
     FOREIGN KEY (question_id, user_id)
@@ -2496,5 +2500,32 @@ CREATE POLICY ml_models_owner_select ON public.ml_models
 
 -- Read-only for students; only the backend (service role) trains and activates.
 GRANT SELECT ON public.ml_models TO authenticated;
+
+COMMIT;
+
+
+-- ============================================================================
+-- ML predicted difficulty (applied from Schema/migrations/003_past_paper_predicted_difficulty.sql)
+-- ============================================================================
+BEGIN;
+
+ALTER TABLE public.past_paper_questions
+    ADD COLUMN IF NOT EXISTS predicted_difficulty VARCHAR(10),
+    ADD COLUMN IF NOT EXISTS difficulty_confidence NUMERIC(5,4),
+    ADD COLUMN IF NOT EXISTS difficulty_model_version INTEGER;
+
+ALTER TABLE public.past_paper_questions
+    DROP CONSTRAINT IF EXISTS past_paper_questions_predicted_difficulty_check;
+ALTER TABLE public.past_paper_questions
+    ADD CONSTRAINT past_paper_questions_predicted_difficulty_check
+    CHECK (predicted_difficulty IS NULL
+           OR predicted_difficulty IN ('easy', 'medium', 'hard'));
+
+ALTER TABLE public.past_paper_questions
+    DROP CONSTRAINT IF EXISTS past_paper_questions_difficulty_confidence_check;
+ALTER TABLE public.past_paper_questions
+    ADD CONSTRAINT past_paper_questions_difficulty_confidence_check
+    CHECK (difficulty_confidence IS NULL
+           OR difficulty_confidence BETWEEN 0 AND 1);
 
 COMMIT;

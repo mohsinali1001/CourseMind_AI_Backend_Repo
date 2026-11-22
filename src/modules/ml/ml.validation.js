@@ -23,3 +23,19 @@ export const classifyQuestionsSchema = z.object({
     min_confidence: z.number().min(0).max(1).optional(),
     limit: z.number().int().min(1).max(200).optional(),
 }).strict();
+
+// Train the difficulty model.
+export const trainDifficultySchema = z.object({
+    // Activate the new version even if it scores lower than the current one.
+    force: z.boolean().default(false),
+}).strict();
+
+// Predict difficulty for past-paper questions.
+export const predictDifficultySchema = z.object({
+    // Specific questions; by default those without a prediction yet.
+    question_ids: z.array(uuidSchema).min(1).max(200).optional(),
+    // Save confident predictions on the questions.
+    save: z.boolean().default(false),
+    min_confidence: z.number().min(0).max(1).optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+}).strict();

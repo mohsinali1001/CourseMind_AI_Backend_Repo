@@ -7,6 +7,8 @@ import {
     mlCourseParamsSchema,
     trainTopicClassifierSchema,
     classifyQuestionsSchema,
+    trainDifficultySchema,
+    predictDifficultySchema,
 } from './ml.validation.js';
 
 const router = Router();
@@ -39,6 +41,36 @@ router.post(
         body: classifyQuestionsSchema,
     }),
     c.classify
+);
+
+// Difficulty model: train and compare algorithms.
+router.post(
+    '/courses/:courseId/ml/difficulty/train',
+    authenticate,
+    validateRequest({
+        params: mlCourseParamsSchema,
+        body: trainDifficultySchema,
+    }),
+    c.trainDifficulty
+);
+
+// Difficulty model: active model, metrics and data readiness.
+router.get(
+    '/courses/:courseId/ml/difficulty/status',
+    authenticate,
+    validateRequest({ params: mlCourseParamsSchema }),
+    c.difficultyStatus
+);
+
+// Predict difficulty for past-paper questions.
+router.post(
+    '/courses/:courseId/ml/difficulty/predict',
+    authenticate,
+    validateRequest({
+        params: mlCourseParamsSchema,
+        body: predictDifficultySchema,
+    }),
+    c.predictDifficulty
 );
 
 export default router;

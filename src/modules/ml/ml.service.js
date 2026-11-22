@@ -30,6 +30,45 @@ export const mlService = {
         );
     },
 
+    // Difficulty model: compare algorithms and store the best.
+    async trainDifficulty(ctx, courseId, payload) {
+        const course = await courseService.getOwned(ctx, courseId);
+
+        return aiClient.post(
+            `/internal/courses/${course.id}/ml/difficulty/train`,
+            {
+                user_id: ctx.user.id,
+                force: payload.force ?? false,
+            },
+            { timeoutMs: env.ai.mlTimeoutMs }
+        );
+    },
+
+    async getDifficultyStatus(ctx, courseId) {
+        const course = await courseService.getOwned(ctx, courseId);
+
+        return aiClient.get(
+            `/internal/courses/${course.id}/ml/difficulty/status`,
+            { user_id: ctx.user.id }
+        );
+    },
+
+    // Predict easy / medium / hard for past-paper questions.
+    async predictDifficulty(ctx, courseId, payload) {
+        const course = await courseService.getOwned(ctx, courseId);
+
+        return aiClient.post(
+            `/internal/courses/${course.id}/ml/difficulty/predict`,
+            {
+                user_id: ctx.user.id,
+                question_ids: payload.question_ids,
+                save: payload.save ?? false,
+                min_confidence: payload.min_confidence,
+                limit: payload.limit,
+            }
+        );
+    },
+
     // Suggest topics for questions that have none yet.
     async classifyQuestions(ctx, courseId, payload) {
         const course = await courseService.getOwned(ctx, courseId);
