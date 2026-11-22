@@ -9,7 +9,7 @@ import { validateRequest } from '../../middleware/validateRequest.js';
 
 import { idParamSchema } from '../../shared/validators/common.js';
 
-import { chatSchema } from './ai.validation.js';
+import { chatSchema, activityHistoryQuerySchema } from './ai.validation.js';
 
 import {
     generateQuestionsSchema,
@@ -26,7 +26,6 @@ import {
     topicParamsSchema,
     completePlanItemSchema,
     updatePlanItemSchema,
-    activityHistoryQuerySchema,
     startDuelSchema,
     submitDuelAnswerSchema,
     branchPracticeSchema,

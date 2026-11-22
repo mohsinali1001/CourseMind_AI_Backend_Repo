@@ -330,6 +330,15 @@ export const aiService = {
     },
 
 
+    async getCourseDashboard(ctx, courseId) {
+        const course = await courseService.getOwned(ctx, courseId);
+
+        return aiClient.post(
+            `/internal/courses/${course.id}/agents/course-dashboard`,
+            { user_id: ctx.user.id }
+        );
+    },
+
     async getActivityHistory(ctx, courseId, limit = 30) {
         const course = await courseService.getOwned(ctx, courseId);
 
