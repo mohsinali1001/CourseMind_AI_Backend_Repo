@@ -8,6 +8,7 @@ import { logger } from '../../config/logger.js';
 import { authRepository } from './auth.repository.js';
 import { ROLES } from '../../shared/constants/roles.js';
 import { ERROR_CODES } from '../../shared/constants/errorCodes.js';
+import { ACCOUNT_STATUS } from '../../shared/constants/accountStatus.js';
 import {
     BadRequestError,
     ConflictError,
@@ -60,6 +61,11 @@ function mapAuthError(error) {
             ]);
         case 'invalid_credentials':
             return new UnauthorizedError('Invalid email or password', ERROR_CODES.INVALID_CREDENTIALS);
+        case 'user_banned':
+            return new ForbiddenError(
+                'Your account has been suspended. Please contact an administrator.',
+                ERROR_CODES.ACCOUNT_SUSPENDED
+            );
         case 'email_not_confirmed':
             return new ForbiddenError(
                 'Please confirm your email address before logging in',
@@ -146,6 +152,13 @@ export const authService = {
         const db = createUserClient(data.session.access_token);
         const profile = await authRepository.findProfileById(db, data.user.id);
         if (!profile) throw new ForbiddenError('Account profile not found');
+
+        if (profile.account_status === ACCOUNT_STATUS.SUSPENDED) {
+            throw new ForbiddenError(
+                'Your account has been suspended. Please contact an administrator.',
+                ERROR_CODES.ACCOUNT_SUSPENDED
+            );
+        }
 
         return {
             user: toUser(data.user, profile),

@@ -2412,3 +2412,44 @@ COMMIT;
 -- SELECT * FROM public.practice_session_questions LIMIT 10;
 -- SELECT * FROM public.past_paper_practice_attempts LIMIT 10;
 -- SELECT id, title, ai_priority_weights FROM public.courses LIMIT 10;
+
+
+-- ============================================================================
+-- N-01 (applied from Schema/migrations/001_n01_account_status.sql)
+-- ============================================================================
+
+BEGIN;
+
+ALTER TABLE public.profiles
+    ADD COLUMN IF NOT EXISTS account_status VARCHAR(20) NOT NULL DEFAULT 'active',
+    ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS suspended_reason TEXT,
+    ADD COLUMN IF NOT EXISTS suspended_by UUID
+        REFERENCES auth.users(id) ON DELETE SET NULL;
+
+ALTER TABLE public.profiles
+    DROP CONSTRAINT IF EXISTS profiles_account_status_check;
+ALTER TABLE public.profiles
+    ADD CONSTRAINT profiles_account_status_check
+    CHECK (account_status IN ('active', 'suspended'));
+
+ALTER TABLE public.profiles
+    DROP CONSTRAINT IF EXISTS profiles_suspension_consistency;
+ALTER TABLE public.profiles
+    ADD CONSTRAINT profiles_suspension_consistency
+    CHECK (
+        account_status = 'suspended'
+        OR (suspended_at IS NULL
+            AND suspended_reason IS NULL
+            AND suspended_by IS NULL)
+    );
+
+CREATE INDEX IF NOT EXISTS idx_profiles_suspended
+    ON public.profiles(account_status)
+    WHERE account_status <> 'active';
+
+-- Students can only update the columns granted earlier (name, avatar, program,
+-- semester, language). The new columns are deliberately NOT granted, so only
+-- the trusted backend (service role) can suspend or restore an account.
+
+COMMIT;

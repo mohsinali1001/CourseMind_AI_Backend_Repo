@@ -16,6 +16,7 @@ import {
     priorityWeightsSchema,
     materialLinkSchema,
     materialSuggestionsQuerySchema,
+    knowledgeMapDetailQuerySchema,
 } from './analytics.validation.js';
 
 
@@ -110,6 +111,40 @@ router.get(
         params: courseParamsSchema
     }),
     c.gaps
+);
+
+
+// K-03: Paper insights (frequency and marks, only when reliable).
+router.get(
+    '/courses/:courseId/paper-insights',
+    authenticate,
+    validateRequest({
+        params: courseParamsSchema
+    }),
+    c.paperInsights
+);
+
+
+// S-01: Knowledge map for the whole course.
+router.get(
+    '/courses/:courseId/knowledge-map',
+    authenticate,
+    validateRequest({
+        params: courseParamsSchema
+    }),
+    c.knowledgeMap
+);
+
+
+// S-01: Knowledge map detail for one topic.
+router.get(
+    '/courses/:courseId/knowledge-map/topics/:topicId',
+    authenticate,
+    validateRequest({
+        params: courseTopicParamsSchema,
+        query: knowledgeMapDetailQuerySchema
+    }),
+    c.topicKnowledge
 );
 
 

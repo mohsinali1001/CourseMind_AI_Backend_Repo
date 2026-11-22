@@ -3,7 +3,9 @@ import { logger } from '../../config/logger.js';
 import { DatabaseError } from '../../shared/errors/index.js';
 import { runPaginatedQuery, buildSearchPattern } from '../../shared/utils/pagination.js';
 
-const PROFILE_COLUMNS = 'id, full_name, role, avatar_url, created_at';
+const PROFILE_COLUMNS =
+    'id, full_name, role, avatar_url, created_at, account_status, suspended_at, suspended_reason';
+const ADMIN_PROFILE_COLUMNS = `${PROFILE_COLUMNS}, suspended_by`;
 const COURSE_COLUMNS =
     'id, user_id, title, course_code, description, semester, created_at, updated_at';
 
@@ -67,6 +69,43 @@ export const adminRepository = {
      * Emails live in auth.users, which only the Auth Admin API can read.
      * Returns null instead of throwing so one failed lookup cannot break a whole list.
      */
+    /** One profile, read with the service role (admins act on other users). */
+    async findProfileById(userId) {
+        const { data, error } = await supabaseAdmin
+            .from('profiles')
+            .select(ADMIN_PROFILE_COLUMNS)
+            .eq('id', userId)
+            .maybeSingle();
+
+        if (error) throw new DatabaseError(error);
+        return data;
+    },
+
+    /** N-01: write the suspension fields (service role only). */
+    async setAccountStatus(userId, changes) {
+        const { data, error } = await supabaseAdmin
+            .from('profiles')
+            .update(changes)
+            .eq('id', userId)
+            .select(ADMIN_PROFILE_COLUMNS)
+            .maybeSingle();
+
+        if (error) throw new DatabaseError(error);
+        return data;
+    },
+
+    /**
+     * N-01: block (or allow) new sign-ins and token refreshes in Supabase Auth.
+     * The profile flag blocks existing access tokens; this blocks new ones.
+     */
+    async setAuthBan(userId, banned) {
+        const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, {
+            ban_duration: banned ? '876000h' : 'none',
+        });
+
+        if (error) throw error;
+    },
+
     async findAuthUserById(userId) {
         const { data, error } = await supabaseAdmin.auth.admin.getUserById(userId);
         if (error) {

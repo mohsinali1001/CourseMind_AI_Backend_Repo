@@ -11,6 +11,13 @@ export const chatSchema = z.object({
         'detailed',
         'step_by_step',
     ]).default('detailed'),
+
+    // F-05: explain in simpler language.
+    simplify: z.boolean().default(false),
+
+    // F-05: allow examples. Any example the AI writes itself is labelled
+    // in the answer as "not from your course material".
+    include_examples: z.boolean().default(false),
 }).strict();
 
 export const activityHistoryQuerySchema = z.object({

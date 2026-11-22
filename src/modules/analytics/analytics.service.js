@@ -5,6 +5,58 @@ import { aiClient } from '../ai/ai.client.js';
 
 export const analyticsService = {
 
+    // K-03: how often and how heavily each topic is examined.
+    async getPaperInsights(ctx, courseId) {
+
+        const course = await courseService.getOwned(
+            ctx,
+            courseId
+        );
+
+        return aiClient.get(
+            `/internal/courses/${course.id}/paper-insights`,
+            {
+                user_id: ctx.user.id
+            }
+        );
+    },
+
+
+    // S-01: syllabus-to-exam knowledge map (all topics).
+    async getKnowledgeMap(ctx, courseId) {
+
+        const course = await courseService.getOwned(
+            ctx,
+            courseId
+        );
+
+        return aiClient.get(
+            `/internal/courses/${course.id}/knowledge-map`,
+            {
+                user_id: ctx.user.id
+            }
+        );
+    },
+
+
+    // S-01: everything linked to one topic, with sources.
+    async getTopicKnowledge(ctx, courseId, topicId, query = {}) {
+
+        const course = await courseService.getOwned(
+            ctx,
+            courseId
+        );
+
+        return aiClient.get(
+            `/internal/courses/${course.id}/knowledge-map/topics/${topicId}`,
+            {
+                user_id: ctx.user.id,
+                limit: query.limit ?? 20
+            }
+        );
+    },
+
+
     async getEvidence(ctx, courseId, topicId) {
 
         const course = await courseService.getOwned(

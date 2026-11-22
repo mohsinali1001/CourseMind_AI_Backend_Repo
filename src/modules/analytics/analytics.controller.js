@@ -11,6 +11,41 @@ const context = (req) => ({
 
 export const analyticsController = {
 
+    async paperInsights(req, res) {
+
+        const data = await analyticsService.getPaperInsights(
+            context(req),
+            req.validated.params.courseId
+        );
+
+        return sendSuccess(res, data);
+    },
+
+
+    async knowledgeMap(req, res) {
+
+        const data = await analyticsService.getKnowledgeMap(
+            context(req),
+            req.validated.params.courseId
+        );
+
+        return sendSuccess(res, data);
+    },
+
+
+    async topicKnowledge(req, res) {
+
+        const data = await analyticsService.getTopicKnowledge(
+            context(req),
+            req.validated.params.courseId,
+            req.validated.params.topicId,
+            req.validated.query
+        );
+
+        return sendSuccess(res, data);
+    },
+
+
     async evidence(req, res) {
 
         const data = await analyticsService.getEvidence(

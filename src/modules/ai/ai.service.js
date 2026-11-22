@@ -37,6 +37,8 @@ export const aiService = {
                 question: payload.question,
                 session_id: payload.session_id ?? null,
                 depth: payload.depth ?? 'detailed',
+                simplify: payload.simplify ?? false,
+                include_examples: payload.include_examples ?? false,
             }
         );
     },

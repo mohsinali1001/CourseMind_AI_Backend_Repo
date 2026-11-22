@@ -1,7 +1,7 @@
 import { DatabaseError } from '../../shared/errors/index.js';
 import { supabaseAdmin } from '../../config/supabase.js';
 const PROFILE_COLUMNS =
-    'id, full_name, role, avatar_url, program, semester, preferred_language, created_at, updated_at';
+    'id, full_name, role, avatar_url, program, semester, preferred_language, account_status, created_at, updated_at';
 
 export const authRepository = {
     async findProfileById(db, id) {
