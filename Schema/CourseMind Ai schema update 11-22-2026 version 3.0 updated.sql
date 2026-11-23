@@ -1779,10 +1779,6 @@ ALTER TABLE public.practice_attempts
 ALTER TABLE public.practice_attempts
     DROP CONSTRAINT IF EXISTS practice_attempts_marks_awarded_check;
 
--- Make reruns safe when this constraint already exists.
-ALTER TABLE public.practice_attempts
-    DROP CONSTRAINT IF EXISTS practice_attempts_generated_question_owner_fk;
-
 ALTER TABLE public.practice_attempts
     ADD CONSTRAINT practice_attempts_generated_question_owner_fk
     FOREIGN KEY (question_id, user_id)
@@ -2527,5 +2523,54 @@ ALTER TABLE public.past_paper_questions
     ADD CONSTRAINT past_paper_questions_difficulty_confidence_check
     CHECK (difficulty_confidence IS NULL
            OR difficulty_confidence BETWEEN 0 AND 1);
+
+COMMIT;
+
+
+-- ============================================================================
+-- ML global models (applied from Schema/migrations/004_ml_models_global.sql)
+-- ============================================================================
+
+BEGIN;
+
+ALTER TABLE public.ml_models ALTER COLUMN user_id DROP NOT NULL;
+ALTER TABLE public.ml_models ALTER COLUMN course_id DROP NOT NULL;
+
+ALTER TABLE public.ml_models
+    DROP CONSTRAINT IF EXISTS ml_models_scope_check;
+ALTER TABLE public.ml_models
+    ADD CONSTRAINT ml_models_scope_check
+    CHECK (
+        (user_id IS NULL AND course_id IS NULL)
+        OR (user_id IS NOT NULL AND course_id IS NOT NULL)
+    );
+
+-- NULLs never collide in a plain UNIQUE constraint, so replace the old
+-- uniqueness rules with ones that treat "global" as a value of its own.
+ALTER TABLE public.ml_models DROP CONSTRAINT IF EXISTS uq_ml_model_version;
+DROP INDEX IF EXISTS public.uq_ml_models_one_active;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_ml_models_version
+    ON public.ml_models (
+        COALESCE(user_id, '00000000-0000-0000-0000-000000000000'::UUID),
+        COALESCE(course_id, '00000000-0000-0000-0000-000000000000'::UUID),
+        model_type,
+        version
+    );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_ml_models_one_active
+    ON public.ml_models (
+        COALESCE(user_id, '00000000-0000-0000-0000-000000000000'::UUID),
+        COALESCE(course_id, '00000000-0000-0000-0000-000000000000'::UUID),
+        model_type
+    )
+    WHERE is_active;
+
+-- Students can read their own models and the global ones (the global model
+-- holds only aggregate metrics, no personal data).
+DROP POLICY IF EXISTS ml_models_owner_select ON public.ml_models;
+CREATE POLICY ml_models_owner_select ON public.ml_models
+    FOR SELECT TO authenticated
+    USING (user_id IS NULL OR user_id = (SELECT auth.uid()));
 
 COMMIT;

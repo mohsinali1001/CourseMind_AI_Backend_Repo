@@ -26,6 +26,28 @@ export const mlController = {
         return sendSuccess(res, data);
     },
 
+    async readiness(req, res) {
+        const data = await mlService.getReadiness(
+            context(req),
+            req.validated.params.courseId,
+            req.validated.query
+        );
+
+        return sendSuccess(res, data);
+    },
+
+    async trainPerformance(req, res) {
+        const data = await mlService.trainPerformance(req.validated.body);
+
+        return sendSuccess(res, data, { status: 201 });
+    },
+
+    async performanceStatus(req, res) {
+        const data = await mlService.getPerformanceStatus();
+
+        return sendSuccess(res, data);
+    },
+
     async trainDifficulty(req, res) {
         const data = await mlService.trainDifficulty(
             context(req),

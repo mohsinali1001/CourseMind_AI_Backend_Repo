@@ -9,6 +9,7 @@ import {
     classifyQuestionsSchema,
     trainDifficultySchema,
     predictDifficultySchema,
+    readinessQuerySchema,
 } from './ml.validation.js';
 
 const router = Router();
@@ -41,6 +42,17 @@ router.post(
         body: classifyQuestionsSchema,
     }),
     c.classify
+);
+
+// Performance model: chance of answering the next question correctly.
+router.get(
+    '/courses/:courseId/ml/readiness',
+    authenticate,
+    validateRequest({
+        params: mlCourseParamsSchema,
+        query: readinessQuerySchema,
+    }),
+    c.readiness
 );
 
 // Difficulty model: train and compare algorithms.

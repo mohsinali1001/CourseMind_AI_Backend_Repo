@@ -30,6 +30,33 @@ export const mlService = {
         );
     },
 
+    // Performance model: chance of answering the next question correctly,
+    // topic by topic, plus the improving / declining trend.
+    async getReadiness(ctx, courseId, query = {}) {
+        const course = await courseService.getOwned(ctx, courseId);
+
+        return aiClient.get(
+            `/internal/courses/${course.id}/ml/readiness`,
+            {
+                user_id: ctx.user.id,
+                difficulty: query.difficulty ?? 'medium',
+            }
+        );
+    },
+
+    // Admin: ONE global model from every student's pooled, anonymised answers.
+    async trainPerformance(payload) {
+        return aiClient.post(
+            '/internal/ml/performance/train',
+            { force: payload.force ?? false },
+            { timeoutMs: env.ai.mlTimeoutMs }
+        );
+    },
+
+    async getPerformanceStatus() {
+        return aiClient.get('/internal/ml/performance/status');
+    },
+
     // Difficulty model: compare algorithms and store the best.
     async trainDifficulty(ctx, courseId, payload) {
         const course = await courseService.getOwned(ctx, courseId);
