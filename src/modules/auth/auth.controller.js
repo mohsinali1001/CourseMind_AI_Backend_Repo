@@ -36,12 +36,14 @@ export const authController = {
     },
 
     async forgotPassword(req, res) {
-    const result = await authService.forgotPassword(
-        req.validated.body
-    );
+        const result = await authService.forgotPassword(req.validated.body);
+        return sendSuccess(res, result);
+    },
 
-    return sendSuccess(res, result);
-},
+    async resetPassword(req, res) {
+        const result = await authService.resetPassword(req.validated.body);
+        return sendSuccess(res, result);
+    },
 
 async deleteMe(req, res) {
     const result = await authService.deleteAccount({

@@ -10,6 +10,7 @@ import {
     refreshSchema,
     updateProfileSchema,
     forgotPasswordSchema,
+    resetPasswordSchema,
 } from './auth.validation.js';
 
 const router = Router();
@@ -40,6 +41,13 @@ router.post(
     authLimiter,
     validateRequest({ body: forgotPasswordSchema }),
     authController.forgotPassword
+);
+
+router.post(
+    '/reset-password',
+    authLimiter,
+    validateRequest({ body: resetPasswordSchema }),
+    authController.resetPassword
 );
 
 router.post('/logout', authenticate, authController.logout);

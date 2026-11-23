@@ -89,3 +89,10 @@ export { nullableText };
 export const forgotPasswordSchema = z.object({
     email: emailSchema,
 }).strict();
+
+export const resetPasswordSchema = z
+    .object({
+        token_hash: z.string().trim().min(1, 'Token hash is required'),
+        password: passwordSchema,
+    })
+    .strict();
