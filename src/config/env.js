@@ -43,6 +43,12 @@ export const env = Object.freeze({
         serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
     }),
 
+    auth: Object.freeze({
+        passwordResetRedirectUrl:
+            process.env.PASSWORD_RESET_REDIRECT_URL ||
+            `${(process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim()}/reset-password`,
+    }),
+
     // AI Service Configuration
     ai: Object.freeze({
         serviceUrl: process.env.AI_SERVICE_URL || 'http://localhost:8000',

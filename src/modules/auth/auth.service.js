@@ -1,4 +1,5 @@
 
+import { env } from '../../config/env.js';
 import {
     supabaseAdmin,
     createAnonClient,
@@ -231,18 +232,88 @@ export const authService = {
     },
 
     async forgotPassword({ email }) {
-        const { error } = await createAnonClient().auth.resetPasswordForEmail(
-            email,
-            {
-                redirectTo: process.env.PASSWORD_RESET_REDIRECT_URL,
+        try {
+            const { error } = await createAnonClient().auth.resetPasswordForEmail(
+                email,
+                {
+                    redirectTo: env.auth.passwordResetRedirectUrl,
+                }
+            );
+
+            if (error) {
+                if (
+                    error.status === 429 ||
+                    error.code === 'over_request_rate_limit' ||
+                    error.code === 'over_email_send_rate_limit'
+                ) {
+                    throw mapAuthError(error);
+                }
+                logger.warn({ email, code: error.code, message: error.message }, 'Password reset email request note');
             }
+        } catch (err) {
+            if (err instanceof TooManyRequestsError || err.status === 429) {
+                throw err;
+            }
+            logger.warn({ email, err: err.message }, 'resetPasswordForEmail error caught');
+        }
+
+        // Generic success response to prevent email enumeration
+        return {
+            message: 'If an account exists with this email, a password reset link has been sent.',
+        };
+    },
+
+    async resetPassword({ token_hash, password }) {
+        // 1. Verify the recovery token hash with Supabase
+        const { data, error } = await createAnonClient().auth.verifyOtp({
+            token_hash,
+            type: 'recovery',
+        });
+
+        if (error || !data?.user) {
+            logger.warn({ error: error?.message, code: error?.code }, 'Password reset token verification failed');
+            throw new UnauthorizedError(
+                'Invalid or expired recovery token',
+                ERROR_CODES.INVALID_TOKEN
+            );
+        }
+
+        // 2. Reject suspended accounts
+        const profile = await authRepository.findProfileById(supabaseAdmin, data.user.id);
+        if (profile && profile.account_status === ACCOUNT_STATUS.SUSPENDED) {
+            throw new ForbiddenError(
+                'Your account has been suspended. Please contact an administrator.',
+                ERROR_CODES.ACCOUNT_SUSPENDED
+            );
+        }
+
+        // 3. Update the user password in Supabase
+        const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(
+            data.user.id,
+            { password }
         );
 
-        if (error) throw mapAuthError(error);
+        if (updateError) {
+            logger.error({ error: updateError.message, userId: data.user.id }, 'Password update failed');
+            if (updateError.code === 'weak_password' || /weak/i.test(updateError.message)) {
+                throw new ValidationError('Password is too weak', [
+                    { location: 'body', field: 'password', message: updateError.message },
+                ]);
+            }
+            if (/same_password|same password/i.test(updateError.message)) {
+                throw new ValidationError('New password cannot be the same as old password', [
+                    {
+                        location: 'body',
+                        field: 'password',
+                        message: 'New password cannot be the same as your old password.',
+                    },
+                ]);
+            }
+            throw mapAuthError(updateError);
+        }
 
-        // Do not reveal whether an email address has an account.
         return {
-            message: 'If an account exists for this email, a reset link will be sent.',
+            message: 'Password updated. Please log in with your new password.',
         };
     },
     async deleteAccount({ user }) {
