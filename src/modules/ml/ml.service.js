@@ -1,6 +1,8 @@
 import { courseService } from '../courses/course.service.js';
 import { aiClient } from '../ai/ai.client.js';
 import { env } from '../../config/env.js';
+import { ROLES } from '../../shared/constants/roles.js';
+import { ForbiddenError } from '../../shared/errors/index.js';
 
 export const mlService = {
     // Compare several algorithms with cross-validation and store the best.
@@ -28,33 +30,6 @@ export const mlService = {
             `/internal/courses/${course.id}/ml/status`,
             { user_id: ctx.user.id }
         );
-    },
-
-    // Performance model: chance of answering the next question correctly,
-    // topic by topic, plus the improving / declining trend.
-    async getReadiness(ctx, courseId, query = {}) {
-        const course = await courseService.getOwned(ctx, courseId);
-
-        return aiClient.get(
-            `/internal/courses/${course.id}/ml/readiness`,
-            {
-                user_id: ctx.user.id,
-                difficulty: query.difficulty ?? 'medium',
-            }
-        );
-    },
-
-    // Admin: ONE global model from every student's pooled, anonymised answers.
-    async trainPerformance(payload) {
-        return aiClient.post(
-            '/internal/ml/performance/train',
-            { force: payload.force ?? false },
-            { timeoutMs: env.ai.mlTimeoutMs }
-        );
-    },
-
-    async getPerformanceStatus() {
-        return aiClient.get('/internal/ml/performance/status');
     },
 
     // Difficulty model: compare algorithms and store the best.
@@ -111,4 +86,54 @@ export const mlService = {
             }
         );
     },
+
+    // The pooled model is global and can only be retrained by an administrator.
+    async trainPerformance(ctx, payload) {
+        if (ctx.user.role !== ROLES.ADMIN) {
+            throw new ForbiddenError('Only an administrator can train the global performance model');
+        }
+
+        return aiClient.post(
+            '/internal/ml/performance/train',
+            { force: payload.force ?? false },
+            { timeoutMs: env.ai.mlTimeoutMs }
+        );
+    },
+
+    async getPerformanceStatus() {
+        return aiClient.get('/internal/ml/performance/status');
+    },
+
+    async getPerformanceReadiness(ctx, courseId) {
+        const course = await courseService.getOwned(ctx, courseId);
+        return aiClient.get(
+            `/internal/courses/${course.id}/ml/performance/readiness`,
+            { user_id: ctx.user.id }
+        );
+    },
+
+    // Only administrators can retrain the pooled global clustering model.
+    async trainPatterns(ctx, payload) {
+        if (ctx.user.role !== ROLES.ADMIN) {
+            throw new ForbiddenError('Only an administrator can train the global learning-pattern model');
+        }
+        return aiClient.post(
+            '/internal/ml/patterns/train',
+            { force: payload.force ?? false },
+            { timeoutMs: env.ai.mlTimeoutMs }
+        );
+    },
+
+    async getPatternsStatus() {
+        return aiClient.get('/internal/ml/patterns/status');
+    },
+
+    async getLearningPatterns(ctx, courseId) {
+        const course = await courseService.getOwned(ctx, courseId);
+        return aiClient.get(
+            `/internal/courses/${course.id}/ml/learning-patterns`,
+            { user_id: ctx.user.id }
+        );
+    },
 };
+

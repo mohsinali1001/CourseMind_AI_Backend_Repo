@@ -40,14 +40,13 @@ export const predictDifficultySchema = z.object({
     limit: z.number().int().min(1).max(200).optional(),
 }).strict();
 
-// Student readiness: chance of answering the next question correctly.
-export const readinessQuerySchema = z.object({
-    // How hard the next question is assumed to be.
-    difficulty: z.enum(['easy', 'medium', 'hard']).default('medium'),
+// Train the shared, anonymised performance model.
+export const trainPerformanceSchema = z.object({
+    force: z.boolean().default(false),
 }).strict();
 
-// Admin: train the pooled performance model.
-export const trainPerformanceSchema = z.object({
-    // Activate the new version even if it scores lower than the current one.
+
+// Train the shared, anonymised K-Means learning-pattern model.
+export const trainPatternsSchema = z.object({
     force: z.boolean().default(false),
 }).strict();

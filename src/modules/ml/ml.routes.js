@@ -9,7 +9,8 @@ import {
     classifyQuestionsSchema,
     trainDifficultySchema,
     predictDifficultySchema,
-    readinessQuerySchema,
+    trainPerformanceSchema,
+    trainPatternsSchema,
 } from './ml.validation.js';
 
 const router = Router();
@@ -44,17 +45,6 @@ router.post(
     c.classify
 );
 
-// Performance model: chance of answering the next question correctly.
-router.get(
-    '/courses/:courseId/ml/readiness',
-    authenticate,
-    validateRequest({
-        params: mlCourseParamsSchema,
-        query: readinessQuerySchema,
-    }),
-    c.readiness
-);
-
 // Difficulty model: train and compare algorithms.
 router.post(
     '/courses/:courseId/ml/difficulty/train',
@@ -86,3 +76,43 @@ router.post(
 );
 
 export default router;
+
+
+/* Performance readiness: pooled global model, student-specific predictions. */
+router.post(
+    '/ml/performance/train',
+    authenticate,
+    validateRequest({ body: trainPerformanceSchema }),
+    c.trainPerformance
+);
+
+router.get(
+    '/ml/performance/status',
+    authenticate,
+    c.performanceStatus
+);
+
+router.get(
+    '/courses/:courseId/ml/performance/readiness',
+    authenticate,
+    validateRequest({ params: mlCourseParamsSchema }),
+    c.performanceReadiness
+);
+
+
+// Learning-pattern clustering (global anonymised model).
+router.post(
+    '/ml/patterns/train',
+    authenticate,
+    validateRequest({ body: trainPatternsSchema }),
+    c.trainPatterns
+);
+
+router.get('/ml/patterns/status', authenticate, c.patternsStatus);
+
+router.get(
+    '/courses/:courseId/ml/learning-patterns',
+    authenticate,
+    validateRequest({ params: mlCourseParamsSchema }),
+    c.learningPatterns
+);
