@@ -45,6 +45,11 @@ export const trainPerformanceSchema = z.object({
     force: z.boolean().default(false),
 }).strict();
 
+// Student performance readiness query.
+export const readinessQuerySchema = z.object({
+    difficulty: z.enum(['easy', 'medium', 'hard']).default('medium'),
+}).strict();
+
 
 // Train the shared, anonymised K-Means learning-pattern model.
 export const trainPatternsSchema = z.object({

@@ -68,7 +68,7 @@ export const mlController = {
     async trainPerformance(req, res) {
         const data = await mlService.trainPerformance(
             context(req),
-            req.validated.body
+            req.validated?.body ?? {}
         );
         return sendSuccess(res, data, { status: 201 });
     },
@@ -78,12 +78,21 @@ export const mlController = {
         return sendSuccess(res, data);
     },
 
-    async performanceReadiness(req, res) {
-        const data = await mlService.getPerformanceReadiness(
+    async readiness(req, res) {
+        const data = await mlService.getReadiness(
             context(req),
-            req.validated.params.courseId
+            req.validated.params.courseId,
+            req.validated?.query
         );
         return sendSuccess(res, data);
+    },
+
+    async getReadiness(req, res) {
+        return this.readiness(req, res);
+    },
+
+    async performanceReadiness(req, res) {
+        return this.readiness(req, res);
     },
 
     async trainPatterns(req, res) {

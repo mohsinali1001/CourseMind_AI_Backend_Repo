@@ -121,6 +121,9 @@ describe('aiService.chat', () => {
             user_id: userId,
             question: 'What is a binary search tree?',
             session_id: sessionId,
+            depth: 'detailed',
+            simplify: false,
+            include_examples: false,
         });
         expect(res.answer).toContain('Binary search tree');
         expect(res.sources).toHaveLength(1);

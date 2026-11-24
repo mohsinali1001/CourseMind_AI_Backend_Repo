@@ -9,8 +9,8 @@ import {
     classifyQuestionsSchema,
     trainDifficultySchema,
     predictDifficultySchema,
-    trainPerformanceSchema,
     trainPatternsSchema,
+    readinessQuerySchema,
 } from './ml.validation.js';
 
 const router = Router();
@@ -78,25 +78,15 @@ router.post(
 export default router;
 
 
-/* Performance readiness: pooled global model, student-specific predictions. */
-router.post(
-    '/ml/performance/train',
-    authenticate,
-    validateRequest({ body: trainPerformanceSchema }),
-    c.trainPerformance
-);
-
+// Student performance readiness prediction for a course.
 router.get(
-    '/ml/performance/status',
+    '/courses/:courseId/ml/readiness',
     authenticate,
-    c.performanceStatus
-);
-
-router.get(
-    '/courses/:courseId/ml/performance/readiness',
-    authenticate,
-    validateRequest({ params: mlCourseParamsSchema }),
-    c.performanceReadiness
+    validateRequest({
+        params: mlCourseParamsSchema,
+        query: readinessQuerySchema,
+    }),
+    c.readiness
 );
 
 

@@ -1,4 +1,5 @@
 
+import { supabaseAdmin } from '../../config/supabase.js';
 import { DatabaseError } from '../../shared/errors/index.js';
 
 
@@ -123,7 +124,8 @@ export const practiceHistoryRepository = {
     async findSelectedOption(db, optionId, questionId) {
         if (!optionId) return null;
 
-        const { data, error } = await db
+        const client = supabaseAdmin || db;
+        const { data, error } = await client
             .from('question_options')
             .select('id, question_id, option_text')
             .eq('id', optionId)
@@ -141,7 +143,10 @@ export const practiceHistoryRepository = {
     // ==========================================
 
     async findCorrectOption(db, questionId) {
-        const { data, error } = await db
+        // Students (authenticated role) do not have SELECT privilege on is_correct.
+        // Use supabaseAdmin (trusted service_role) to retrieve the correct option.
+        const client = supabaseAdmin || db;
+        const { data, error } = await client
             .from('question_options')
             .select('id, question_id, option_text')
             .eq('question_id', questionId)

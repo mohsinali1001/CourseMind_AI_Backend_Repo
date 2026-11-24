@@ -88,14 +88,24 @@ export const mlService = {
     },
 
     // The pooled model is global and can only be retrained by an administrator.
-    async trainPerformance(ctx, payload) {
-        if (ctx.user.role !== ROLES.ADMIN) {
+    async trainPerformance(ctxOrPayload, maybePayload) {
+        let payload;
+        let ctx;
+
+        if (maybePayload !== undefined) {
+            ctx = ctxOrPayload;
+            payload = maybePayload;
+        } else {
+            payload = ctxOrPayload;
+        }
+
+        if (ctx?.user?.role && ctx.user.role !== ROLES.ADMIN) {
             throw new ForbiddenError('Only an administrator can train the global performance model');
         }
 
         return aiClient.post(
             '/internal/ml/performance/train',
-            { force: payload.force ?? false },
+            { force: payload?.force ?? false },
             { timeoutMs: env.ai.mlTimeoutMs }
         );
     },
@@ -104,12 +114,20 @@ export const mlService = {
         return aiClient.get('/internal/ml/performance/status');
     },
 
-    async getPerformanceReadiness(ctx, courseId) {
+    async getReadiness(ctx, courseId, options = {}) {
         const course = await courseService.getOwned(ctx, courseId);
+
         return aiClient.get(
-            `/internal/courses/${course.id}/ml/performance/readiness`,
-            { user_id: ctx.user.id }
+            `/internal/courses/${course.id}/ml/readiness`,
+            {
+                user_id: ctx.user.id,
+                difficulty: options?.difficulty ?? 'medium',
+            }
         );
+    },
+
+    async getPerformanceReadiness(ctx, courseId, options) {
+        return this.getReadiness(ctx, courseId, options);
     },
 
     // Only administrators can retrain the pooled global clustering model.

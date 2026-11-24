@@ -6,6 +6,7 @@ import {
     ServiceUnavailableError,
 } from '../shared/errors/index.js';
 import { ERROR_CODES } from '../shared/constants/errorCodes.js';
+import { ACCOUNT_STATUS } from '../shared/constants/accountStatus.js';
 
 /**
  * Verifies the Bearer token with Supabase Auth, then attaches:
@@ -28,6 +29,15 @@ export async function authenticate(req, _res, next) {
     const { data, error } = await supabaseAdmin.auth.getUser(token);
 
     if (error || !data?.user) {
+        // N-01: Supabase itself may reject a banned (suspended) user's token.
+        // Report that as a suspension, not as an expired token.
+        if (error?.code === 'user_banned' || /user is banned/i.test(error?.message ?? '')) {
+            throw new ForbiddenError(
+                'Your account has been suspended. Please contact an administrator.',
+                ERROR_CODES.ACCOUNT_SUSPENDED
+            );
+        }
+
         const unreachable =
             (error?.status && error.status >= 500) ||
             error?.name === 'AuthRetryableFetchError';
@@ -43,6 +53,15 @@ export async function authenticate(req, _res, next) {
 
     if (!profile) {
         throw new ForbiddenError('Account profile not found');
+    }
+
+    // N-01: a suspended account is blocked immediately, even if its access
+    // token has not expired yet.
+    if (profile.account_status === ACCOUNT_STATUS.SUSPENDED) {
+        throw new ForbiddenError(
+            'Your account has been suspended. Please contact an administrator.',
+            ERROR_CODES.ACCOUNT_SUSPENDED
+        );
     }
 
     req.accessToken = token;

@@ -5,13 +5,14 @@ import {
     expect,
     beforeAll,
     afterAll,
-    vi,
+    beforeEach,
 } from 'vitest';
 
 import { randomUUID } from 'node:crypto';
 
 import { api, BASE, authHeader } from '../helpers/api.js';
 import { createTestUser } from '../helpers/testUsers.js';
+import { mockAiService } from '../helpers/aiMock.js';
 
 const createCourse = (token, body) =>
     api.post(`${BASE}/courses`).set(authHeader(token)).send(body);
@@ -84,7 +85,8 @@ describe('Analytics: priority integration', () => {
     let user;
     let otherUser;
     let course;
-    let fetchSpy;
+    let ai;
+    let reply;
 
     beforeAll(async () => {
         user = await createTestUser({ label: 'analytics-owner' });
@@ -97,11 +99,16 @@ describe('Analytics: priority integration', () => {
         expect(created.status).toBe(201);
         course = created.body.data;
 
-        fetchSpy = vi.spyOn(globalThis, 'fetch');
+        ai = mockAiService(() => reply);
     });
 
     afterAll(() => {
-        vi.restoreAllMocks();
+        ai?.restore();
+    });
+
+    beforeEach(() => {
+        ai?.reset();
+        reply = { status: 200, body: {} };
     });
 
     it('returns priority data from the AI service', async () => {
@@ -115,11 +122,7 @@ describe('Analytics: priority integration', () => {
             ],
         };
 
-        fetchSpy.mockResolvedValueOnce({
-            ok: true,
-            status: 200,
-            text: async () => JSON.stringify(aiResponse),
-        });
+        reply = { status: 200, body: aiResponse };
 
         const res = await api
             .get(`${BASE}/courses/${course.id}/priority`)
@@ -129,20 +132,18 @@ describe('Analytics: priority integration', () => {
         expect(res.body.success).toBe(true);
         expect(res.body.data).toEqual(aiResponse);
 
-        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(ai.calls).toHaveLength(1);
 
-        const [url, options] = fetchSpy.mock.calls[0];
+        const call = ai.calls[0];
 
-        expect(String(url)).toContain(
+        expect(String(call.url)).toContain(
             `/internal/courses/${course.id}/priority`
         );
 
-        expect(options.headers['X-Internal-Key']).toBeTruthy();
+        expect(call.headers['X-Internal-Key']).toBeTruthy();
     });
 
     it('does not allow another user to access course analytics', async () => {
-        fetchSpy.mockClear();
-
         const res = await api
             .get(`${BASE}/courses/${course.id}/priority`)
             .set(authHeader(otherUser.accessToken));
@@ -150,6 +151,6 @@ describe('Analytics: priority integration', () => {
         expect(res.status).toBe(404);
         expect(res.body.error.code).toBe('NOT_FOUND');
 
-        expect(fetchSpy).not.toHaveBeenCalled();
+        expect(ai.calls).toHaveLength(0);
     });
 });
