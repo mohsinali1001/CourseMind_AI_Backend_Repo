@@ -9,6 +9,8 @@ import pastQuestionRoutes from '../modules/past-questions/pastQuestion.routes.js
 import documentRoutes from '../modules/documents/document.routes.js';
 import notificationRoutes from '../modules/notifications/notification.routes.js';
 import analyticsRoutes from '../modules/analytics/analytics.routes.js';
+import mlRoutes from '../modules/ml/ml.routes.js';
+import mlAdminRoutes from '../modules/ml/ml.admin.routes.js';
 import practiceHistoryRoutes from '../modules/practice/practiceHistory.routes.js';
 import pastPaperPracticeRoutes from '../modules/practice/pastPaperPractice.routes.js';
 import { healthController } from '../modules/admin/health.controller.js';
@@ -38,7 +40,10 @@ router.use(topicRoutes);
 router.use(pastQuestionRoutes);
 router.use(documentRoutes);
 router.use(analyticsRoutes);
+router.use(mlRoutes);
 router.use('/courses', courseRoutes);
+// Admin ML routes first, so they are matched before the general admin router.
+router.use('/admin/ml', mlAdminRoutes);
 router.use('/admin', adminRoutes);
 router.get('/health/full', healthController.full);
 router.use('/notifications', notificationRoutes);
