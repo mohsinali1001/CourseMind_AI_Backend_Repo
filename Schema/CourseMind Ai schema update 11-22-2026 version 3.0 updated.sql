@@ -1769,6 +1769,8 @@ ALTER TABLE public.practice_attempts
 ALTER TABLE public.practice_attempts
     DROP CONSTRAINT IF EXISTS practice_attempts_question_id_fkey;
 ALTER TABLE public.practice_attempts
+    DROP CONSTRAINT IF EXISTS practice_attempts_generated_question_owner_fk;
+ALTER TABLE public.practice_attempts
     DROP CONSTRAINT IF EXISTS practice_attempts_past_paper_question_id_fkey;
 ALTER TABLE public.practice_attempts
     DROP CONSTRAINT IF EXISTS practice_attempt_paper_owner_fk;
