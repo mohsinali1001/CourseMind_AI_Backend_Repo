@@ -2270,12 +2270,12 @@ VALUES (
     'course-documents',
     FALSE,
     26214400,
-    ARRAY['application/pdf']
+    ARRAY['application/pdf', 'application/octet-stream']
 )
 ON CONFLICT (id) DO UPDATE SET
     public = FALSE,
     file_size_limit = 26214400,
-    allowed_mime_types = ARRAY['application/pdf'];
+    allowed_mime_types = ARRAY['application/pdf', 'application/octet-stream'];
 
 DROP POLICY IF EXISTS "course_documents_read_own" ON storage.objects;
 CREATE POLICY "course_documents_read_own"
