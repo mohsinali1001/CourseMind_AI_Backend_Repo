@@ -143,6 +143,42 @@ describe('Analytics: priority integration', () => {
         expect(call.headers['X-Internal-Key']).toBeTruthy();
     });
 
+    it('updates priority weights via the AI service', async () => {
+        const weights = {
+            frequency: 0.4,
+            marks: 0.25,
+            syllabus_weight: 0.2,
+            mastery: 0.15,
+        };
+        const aiResponse = {
+            course_id: course.id,
+            weights,
+        };
+
+        reply = { status: 200, body: aiResponse };
+
+        const res = await api
+            .put(`${BASE}/courses/${course.id}/priority/weights`)
+            .set(authHeader(user.accessToken))
+            .send(weights);
+
+        expect(res.status).toBe(200);
+        expect(res.body.success).toBe(true);
+        expect(res.body.data).toEqual(aiResponse);
+
+        expect(ai.calls).toHaveLength(1);
+
+        const call = ai.calls[0];
+
+        expect(call.method).toBe('PUT');
+        expect(String(call.url)).toContain(
+            `/internal/courses/${course.id}/priority/weights`
+        );
+        expect(call.url.searchParams.get('user_id')).toBeTruthy();
+        expect(call.body).toEqual(weights);
+        expect(call.headers['X-Internal-Key']).toBeTruthy();
+    });
+
     it('does not allow another user to access course analytics', async () => {
         const res = await api
             .get(`${BASE}/courses/${course.id}/priority`)

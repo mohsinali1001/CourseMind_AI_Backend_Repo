@@ -35,4 +35,8 @@ export const pastQuestionController = {
         const { id, topicId } = req.validated.params;
         return sendSuccess(res, await pastQuestionService.unmapTopic(context(req), id, topicId));
     },
+    async confirmTopicMapping(req, res) {
+        const { id, topicId } = req.validated.params;
+        return sendSuccess(res, await pastQuestionService.confirmTopicMapping(context(req), id, topicId));
+    },
 };

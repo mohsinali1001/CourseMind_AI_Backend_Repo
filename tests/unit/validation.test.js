@@ -16,6 +16,10 @@ import {
     listQuerySchema,
     paginationQuerySchema,
 } from '../../src/shared/validators/common.js';
+import {
+    listQuestionsQuerySchema,
+    unmapParamSchema,
+} from '../../src/modules/past-questions/pastQuestion.validation.js';
 
 const validRegistration = {
     email: 'student@example.com',
@@ -192,5 +196,20 @@ describe('common validators', () => {
     it('paginationQuerySchema caps the limit at 50', () => {
         expect(paginationQuerySchema.safeParse({ limit: '50' }).success).toBe(true);
         expect(paginationQuerySchema.safeParse({ limit: '51' }).success).toBe(false);
+    });
+});
+
+describe('pastQuestions validation schemas', () => {
+    it('listQuestionsQuerySchema accepts predicted_difficulty and rejects invalid or unknown fields', () => {
+        expect(listQuestionsQuerySchema.safeParse({ predicted_difficulty: 'medium' }).success).toBe(true);
+        expect(listQuestionsQuerySchema.safeParse({ predicted_difficulty: 'extreme' }).success).toBe(false);
+        expect(listQuestionsQuerySchema.safeParse({ unknown_param: '1' }).success).toBe(false);
+    });
+
+    it('unmapParamSchema requires valid UUIDs for id and topicId and rejects unknown params', () => {
+        expect(unmapParamSchema.safeParse({ id: randomUUID(), topicId: randomUUID() }).success).toBe(true);
+        expect(unmapParamSchema.safeParse({ id: 'bad', topicId: randomUUID() }).success).toBe(false);
+        expect(unmapParamSchema.safeParse({ id: randomUUID(), topicId: 'bad' }).success).toBe(false);
+        expect(unmapParamSchema.safeParse({ id: randomUUID(), topicId: randomUUID(), extra: '1' }).success).toBe(false);
     });
 });

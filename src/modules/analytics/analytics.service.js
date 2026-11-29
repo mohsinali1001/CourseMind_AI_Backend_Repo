@@ -116,7 +116,7 @@ export const analyticsService = {
             `/internal/courses/${course.id}/priority/weights`,
             weights,
             {
-                user_id: ctx.user.id
+                query: { user_id: ctx.user.id }
             }
         );
     },

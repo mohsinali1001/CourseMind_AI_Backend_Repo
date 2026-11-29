@@ -3,7 +3,8 @@ import { runPaginatedQuery, buildSearchPattern } from '../../shared/utils/pagina
 
 const QUESTION_COLUMNS =
     'id, course_id, user_id, document_id, question_number, question_text, question_type, ' +
-    'marks, paper_year, page_number, review_status, extraction_confidence, created_at, updated_at';
+    'marks, paper_year, page_number, review_status, extraction_confidence, ' +
+    'predicted_difficulty, difficulty_confidence, difficulty_model_version, created_at, updated_at';
 
 const MAPPING_COLUMNS =
     'id, past_paper_question_id, topic_id, mapping_method, confidence, created_at';
@@ -21,8 +22,9 @@ export const pastQuestionRepository = {
         db,
         userId,
         courseId,
-        { from, to, search, reviewStatus, paperYear, documentId }
+        filters
     ) {
+        const { from, to, search, reviewStatus, paperYear, documentId } = filters;
         const pattern = buildSearchPattern(search);
 
         const buildQuery = () => {
@@ -36,6 +38,9 @@ export const pastQuestionRepository = {
             if (reviewStatus) query = query.eq('review_status', reviewStatus);
             if (paperYear) query = query.eq('paper_year', paperYear);
             if (documentId) query = query.eq('document_id', documentId);
+            if (filters.predicted_difficulty) {
+                query = query.eq('predicted_difficulty', filters.predicted_difficulty);
+            }
 
             // The id tiebreaker keeps pagination stable when sort values are equal.
             return query
@@ -112,12 +117,35 @@ export const pastQuestionRepository = {
         return data ?? [];
     },
 
+    async findMapping(db, questionId, topicId, userId) {
+        const { data, error } = await db
+            .from('question_topic_mappings')
+            .select(`${MAPPING_COLUMNS}, user_id`)
+            .eq('past_paper_question_id', questionId)
+            .eq('topic_id', topicId)
+            .eq('user_id', userId)
+            .maybeSingle();
+        if (error) throw mapDbError(error);
+        return data;
+    },
+
     async createMapping(db, payload) {
         const { data, error } = await db
             .from('question_topic_mappings')
             .insert(payload)
             .select(MAPPING_COLUMNS)
             .single();
+        if (error) throw mapDbError(error);
+        return data;
+    },
+
+    async removeMappingById(db, id) {
+        const { data, error } = await db
+            .from('question_topic_mappings')
+            .delete()
+            .eq('id', id)
+            .select('id')
+            .maybeSingle();
         if (error) throw mapDbError(error);
         return data;
     },

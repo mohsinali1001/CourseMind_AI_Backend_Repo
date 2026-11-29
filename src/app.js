@@ -42,8 +42,9 @@ app.use(helmet());
 app.use(
     cors({
         origin: env.clientUrls,
-        methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-        allowedHeaders: ['Content-Type', 'Authorization'],
+        methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+        allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
+        exposedHeaders: ['X-AI-Requests-Remaining', 'Idempotency-Key', 'X-Request-Id'],
         maxAge: 600,
     })
 );

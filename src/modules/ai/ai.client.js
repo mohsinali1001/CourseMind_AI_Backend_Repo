@@ -96,5 +96,8 @@ export const aiClient = {
     post: (path, body, options = {}) =>
         request('POST', path, { body, ...options }),
 
+    put: (path, body, options = {}) =>
+        request('PUT', path, { body, ...options }),
+
     patch: (path, body) => request('PATCH', path, { body }),
 };

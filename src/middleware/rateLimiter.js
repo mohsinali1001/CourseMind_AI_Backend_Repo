@@ -1,4 +1,4 @@
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { env } from '../config/env.js';
 import { TooManyRequestsError } from '../shared/errors/index.js';
 
@@ -29,4 +29,12 @@ export const registerLimiter = rateLimit({
     ...base,
     windowMs: 60 * 60 * 1000,
     limit: 10,
+});
+
+/** ML training routes: per-user limit on CPU-heavy model training. */
+export const mlTrainLimiter = rateLimit({
+    ...base,
+    windowMs: 60 * 60 * 1000,
+    limit: 10,
+    keyGenerator: (req) => req.user?.id || ipKeyGenerator(req.ip),
 });

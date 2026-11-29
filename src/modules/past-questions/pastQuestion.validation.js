@@ -25,12 +25,15 @@ export const updateQuestionSchema = z
         message: 'Provide at least one field to update',
     });
 
-export const listQuestionsQuerySchema = listQuerySchema.extend({
-    review_status: z.enum(['pending', 'reviewed', 'rejected']).optional(),
-    paper_year: z.coerce.number().int().min(1900).max(2200).optional(),
-    document_id: uuidSchema.optional(),
-});
+export const listQuestionsQuerySchema = listQuerySchema
+    .extend({
+        review_status: z.enum(['pending', 'reviewed', 'rejected']).optional(),
+        paper_year: z.coerce.number().int().min(1900).max(2200).optional(),
+        document_id: uuidSchema.optional(),
+        predicted_difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
+    })
+    .strict();
 
 export const mapTopicSchema = z.object({ topic_id: uuidSchema }).strict();
 
-export const unmapParamSchema = z.object({ id: uuidSchema, topicId: uuidSchema });
+export const unmapParamSchema = z.object({ id: uuidSchema, topicId: uuidSchema }).strict();

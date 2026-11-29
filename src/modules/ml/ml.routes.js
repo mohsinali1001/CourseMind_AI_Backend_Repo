@@ -1,6 +1,7 @@
 import { Router } from 'express';
 
 import { authenticate } from '../../middleware/authenticate.js';
+import { mlTrainLimiter } from '../../middleware/rateLimiter.js';
 import { validateRequest } from '../../middleware/validateRequest.js';
 import { mlController as c } from './ml.controller.js';
 import {
@@ -19,6 +20,7 @@ const router = Router();
 router.post(
     '/courses/:courseId/ml/topic-classifier/train',
     authenticate,
+    mlTrainLimiter,
     validateRequest({
         params: mlCourseParamsSchema,
         body: trainTopicClassifierSchema,
@@ -49,6 +51,7 @@ router.post(
 router.post(
     '/courses/:courseId/ml/difficulty/train',
     authenticate,
+    mlTrainLimiter,
     validateRequest({
         params: mlCourseParamsSchema,
         body: trainDifficultySchema,
@@ -75,9 +78,6 @@ router.post(
     c.predictDifficulty
 );
 
-export default router;
-
-
 // Student performance readiness prediction for a course.
 router.get(
     '/courses/:courseId/ml/readiness',
@@ -94,6 +94,7 @@ router.get(
 router.post(
     '/ml/patterns/train',
     authenticate,
+    mlTrainLimiter,
     validateRequest({ body: trainPatternsSchema }),
     c.trainPatterns
 );
@@ -106,3 +107,5 @@ router.get(
     validateRequest({ params: mlCourseParamsSchema }),
     c.learningPatterns
 );
+
+export default router;

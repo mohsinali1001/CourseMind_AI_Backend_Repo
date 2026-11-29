@@ -15,7 +15,7 @@ export const pastPaperPracticeController = {
                 user: req.user,
             },
             req.validated.params.id,
-            req.validated.body
+            req.validated.query
         );
 
         return sendSuccess(res, data);

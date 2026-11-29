@@ -1,5 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
+import express from 'express';
+import request from 'supertest';
 import { z } from 'zod';
+import { api, BASE } from '../helpers/api.js';
+import { env } from '../../src/config/env.js';
 import { authorize } from '../../src/middleware/authorize.js';
 import { validateRequest } from '../../src/middleware/validateRequest.js';
 import { notFound } from '../../src/middleware/notFound.js';
@@ -78,5 +82,76 @@ describe('notFound', () => {
         const error = next.mock.calls[0][0];
         expect(error).toBeInstanceOf(NotFoundError);
         expect(error.message).toContain('GET /api/v1/nope');
+    });
+});
+
+describe('CORS preflight', () => {
+    it('allows PUT, Idempotency-Key, and exposes quota and tracing headers', async () => {
+        const origin = Array.isArray(env.clientUrls)
+            ? env.clientUrls[0]
+            : typeof env.clientUrls === 'string'
+                ? env.clientUrls
+                : 'http://localhost:3000';
+
+        const res = await api
+            .options(`${BASE}/courses/test/priority/weights`)
+            .set('Origin', origin)
+            .set('Access-Control-Request-Method', 'PUT')
+            .set('Access-Control-Request-Headers', 'Idempotency-Key');
+
+        expect(res.status).toBe(204);
+        expect(res.headers['access-control-allow-methods']).toContain('PUT');
+        expect(res.headers['access-control-allow-headers']).toContain('Idempotency-Key');
+
+        const exposedHeaders = res.headers['access-control-expose-headers'];
+        expect(exposedHeaders).toContain('X-AI-Requests-Remaining');
+        expect(exposedHeaders).toContain('Idempotency-Key');
+        expect(exposedHeaders).toContain('X-Request-Id');
+    });
+});
+
+describe('mlTrainLimiter', () => {
+    it('allows up to 10 requests per user and returns 429 standard envelope once exceeded', async () => {
+        vi.resetModules();
+        vi.doMock('../../src/config/env.js', () => ({
+            env: { ...env, isTest: false },
+        }));
+
+        try {
+            const { mlTrainLimiter } = await import('../../src/middleware/rateLimiter.js');
+            const { errorHandler } = await import('../../src/middleware/errorHandler.js');
+            const testApp = express();
+            testApp.use((req, _res, next) => {
+                req.user = { id: req.headers['x-test-user'] || 'user-1' };
+                next();
+            });
+            testApp.post('/train', mlTrainLimiter, (_req, res) => {
+                res.status(200).json({ success: true });
+            });
+            testApp.use(errorHandler);
+
+            for (let i = 0; i < 10; i++) {
+                const res = await request(testApp)
+                    .post('/train')
+                    .set('x-test-user', 'ml-limit-user-1');
+                expect(res.status).toBe(200);
+            }
+
+            const blocked = await request(testApp)
+                .post('/train')
+                .set('x-test-user', 'ml-limit-user-1');
+            expect(blocked.status).toBe(429);
+            expect(blocked.body.success).toBe(false);
+            expect(blocked.body.error.code).toBe('TOO_MANY_REQUESTS');
+            expect(blocked.body.error.message).toBeTruthy();
+
+            const otherUser = await request(testApp)
+                .post('/train')
+                .set('x-test-user', 'ml-limit-user-2');
+            expect(otherUser.status).toBe(200);
+        } finally {
+            vi.doUnmock('../../src/config/env.js');
+            vi.resetModules();
+        }
     });
 });

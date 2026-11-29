@@ -22,6 +22,7 @@ export const pastQuestionService = {
             reviewStatus: query.review_status,
             paperYear: query.paper_year,
             documentId: query.document_id,
+            predicted_difficulty: query.predicted_difficulty,
         });
 
         const mappings = await repo.findMappings(ctx.db, rows.map((q) => q.id));
@@ -89,5 +90,43 @@ export const pastQuestionService = {
         const removed = await repo.removeMapping(ctx.db, questionId, topicId);
         if (!removed) throw new NotFoundError('Mapping not found');
         return { id: removed.id };
+    },
+
+    async confirmTopicMapping(ctx, questionId, topicId) {
+        await getOwnedQuestion(ctx, questionId);
+
+        const mapping = await repo.findMapping(ctx.db, questionId, topicId, ctx.user.id);
+        if (!mapping) throw new NotFoundError('Mapping not found');
+
+        if (mapping.mapping_method === 'manual') {
+            const { user_id: _userId, ...existing } = mapping;
+            return existing;
+        }
+
+        const removed = await repo.removeMappingById(ctx.db, mapping.id);
+        if (!removed) throw new NotFoundError('Mapping not found');
+
+        try {
+            return await repo.createMapping(ctx.db, {
+                past_paper_question_id: questionId,
+                topic_id: topicId,
+                user_id: ctx.user.id,
+                mapping_method: 'manual',
+                confidence: null,
+            });
+        } catch (err) {
+            await repo
+                .createMapping(ctx.db, {
+                    id: mapping.id,
+                    past_paper_question_id: mapping.past_paper_question_id,
+                    topic_id: mapping.topic_id,
+                    user_id: mapping.user_id,
+                    mapping_method: mapping.mapping_method,
+                    confidence: mapping.confidence,
+                    created_at: mapping.created_at,
+                })
+                .catch(() => {});
+            throw err;
+        }
     },
 };

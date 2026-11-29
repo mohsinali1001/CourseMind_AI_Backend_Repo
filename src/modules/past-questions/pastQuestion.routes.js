@@ -39,6 +39,12 @@ router.post(
     validateRequest({ params: idParamSchema, body: mapTopicSchema }),
     c.mapTopic
 );
+router.post(
+    '/past-questions/:id/topics/:topicId/confirm',
+    authenticate,
+    validateRequest({ params: unmapParamSchema }),
+    c.confirmTopicMapping
+);
 router.delete(
     '/past-questions/:id/topics/:topicId',
     authenticate,

@@ -9,7 +9,7 @@ export const pastPaperPracticeService = {
     // List reviewed past-paper questions
     // ==========================================
 
-    async listQuestions(ctx, courseId, payload) {
+    async listQuestions(ctx, courseId, payload = {}) {
         const course = await courseService.getById(ctx, courseId);
 
         return aiClient.post(
