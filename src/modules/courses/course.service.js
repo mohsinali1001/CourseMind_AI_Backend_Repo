@@ -7,8 +7,10 @@ import { getPagination, buildPaginationMeta } from '../../shared/utils/paginatio
 /**
  * Defence in depth: Row Level Security already hides other users' courses,
  * and this check enforces the same rule in application code.
- * A missing course and a foreign course look identical (404), so ids cannot
- * be probed to discover what exists.
+ * Student data (GET /courses/:id, documents, AI, practice, ML, analytics,
+ * topics, past-questions) is strictly owner-only via getOwned(); admins use
+ * only /admin/*. A missing course and a foreign course (or non-owner admin
+ * request) look identical (404), so ids cannot be probed or forwarded to AI.
  */
 async function getAccessibleCourse({ db, user }, courseId) {
     const course = await courseRepository.findById(db, courseId);

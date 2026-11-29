@@ -99,8 +99,8 @@ async function getPracticeRecords(
         limit = 20,
     } = {}
 ) {
-    // Confirm that the logged-in user can access this course.
-    const course = await courseService.getById(ctx, courseId);
+    // Confirm that the logged-in user owns this course.
+    const course = await courseService.getOwned(ctx, courseId);
 
     const sessions =
         await practiceHistoryRepository.findSessionsByCourse(

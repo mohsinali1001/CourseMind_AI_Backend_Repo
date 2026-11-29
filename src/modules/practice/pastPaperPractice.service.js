@@ -10,7 +10,7 @@ export const pastPaperPracticeService = {
     // ==========================================
 
     async listQuestions(ctx, courseId, payload = {}) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.post(
             `/internal/courses/${course.id}/practice/past-paper/questions`,
@@ -28,7 +28,7 @@ export const pastPaperPracticeService = {
     // ==========================================
 
     async startSession(ctx, courseId, payload) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.post(
             `/internal/courses/${course.id}/practice/past-paper/sessions`,
@@ -46,7 +46,7 @@ export const pastPaperPracticeService = {
     // ==========================================
 
     async submitAnswer(ctx, courseId, sessionId, payload) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.post(
             `/internal/courses/${course.id}/practice/sessions/${sessionId}/past-paper-attempts`,

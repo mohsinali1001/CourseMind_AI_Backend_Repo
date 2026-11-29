@@ -155,11 +155,23 @@ export const aiController = {
     // ==========================================
 
     async generateFormatQuestions(req, res) {
+        const courseId = req.validated.params.id;
+
+        // Always forward an idempotency key so retries replay instead of duplicating questions.
+        const idempotencyKey = resolveIdempotencyKey({
+            userId: req.user.id,
+            courseId,
+            payload: req.validated.body,
+            headerValue: req.get('Idempotency-Key'),
+        });
+
         const data = await aiService.generateFormatQuestions(
             { db: req.db, user: req.user },
-            req.validated.params.id,
-            req.validated.body
+            courseId,
+            { ...req.validated.body, idempotency_key: idempotencyKey }
         );
+
+        res.setHeader('Idempotency-Key', idempotencyKey);
 
         return sendSuccess(res, data, { status: 201 });
     },

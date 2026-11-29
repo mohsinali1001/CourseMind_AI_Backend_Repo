@@ -19,6 +19,7 @@ async function request(method, path, { query = {}, body, timeoutMs } = {}) {
         }
     }
 
+    const effectiveTimeoutMs = timeoutMs || env.ai.timeoutMs;
     let res;
 
     try {
@@ -29,15 +30,20 @@ async function request(method, path, { query = {}, body, timeoutMs } = {}) {
                 'X-Internal-Key': env.ai.internalKey,
             },
             body: body !== undefined ? JSON.stringify(body) : undefined,
-            signal: AbortSignal.timeout(
-                timeoutMs || env.ai.timeoutMs
-            ),
+            signal: AbortSignal.timeout(effectiveTimeoutMs),
         });
     } catch (err) {
-        logger.error(
-            { err, path },
-            'AI service unreachable'
-        );
+        if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+            logger.error(
+                { err, path, timeoutMs: effectiveTimeoutMs },
+                'AI service request timed out'
+            );
+        } else {
+            logger.error(
+                { err, path },
+                'AI service unreachable'
+            );
+        }
 
         throw new ServiceUnavailableError(
             'AI service is temporarily unavailable'

@@ -356,11 +356,11 @@ describe('Courses: admin access', () => {
         course = res.body.data;
     });
 
-    it("an admin can open another user's course", async () => {
+    it("an admin cannot open another user's course (owner-only 404)", async () => {
         const res = await api.get(`${BASE}/courses/${course.id}`).set(authHeader(admin.accessToken));
 
-        expect(res.status).toBe(200);
-        expect(res.body.data.user_id).toBe(student.id);
+        expect(res.status).toBe(404);
+        expect(res.body.error.code).toBe('NOT_FOUND');
     });
 
     it("an admin can edit another user's course", async () => {

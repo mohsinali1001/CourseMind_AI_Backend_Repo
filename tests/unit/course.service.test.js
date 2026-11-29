@@ -48,6 +48,27 @@ describe('courseService.getById', () => {
     });
 });
 
+describe('courseService.getOwned', () => {
+    it('returns the course to its owner', async () => {
+        courseRepository.findById.mockResolvedValue(ownedCourse);
+        await expect(courseService.getOwned({ db, user: owner }, courseId)).resolves.toEqual(ownedCourse);
+    });
+
+    it('rejects an admin for another user course with NotFound', async () => {
+        courseRepository.findById.mockResolvedValue(ownedCourse);
+        await expect(courseService.getOwned({ db, user: admin }, courseId)).rejects.toBeInstanceOf(
+            NotFoundError
+        );
+    });
+
+    it('rejects a stranger with NotFound', async () => {
+        courseRepository.findById.mockResolvedValue(ownedCourse);
+        await expect(courseService.getOwned({ db, user: stranger }, courseId)).rejects.toBeInstanceOf(
+            NotFoundError
+        );
+    });
+});
+
 describe('courseService.create', () => {
     it('always sets user_id from the authenticated user', async () => {
         courseRepository.create.mockResolvedValue({ id: courseId });

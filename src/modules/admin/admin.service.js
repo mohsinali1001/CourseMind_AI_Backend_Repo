@@ -165,12 +165,36 @@ export const adminService = {
         });
 
         const ownerIds = [...new Set(rows.map((course) => course.user_id))];
-        const owners = ownerIds.length > 0 ? await adminRepository.findProfilesByIds(db, ownerIds) : [];
-        const ownersById = new Map(owners.map((owner) => [owner.id, owner]));
+        const courseIds = rows.map((course) => course.id);
+
+        const [owners, authEntries, documentsByCourse, topicsByCourse] = await Promise.all([
+            ownerIds.length > 0 ? adminRepository.findProfilesByIds(db, ownerIds) : [],
+            Promise.all(
+                ownerIds.map(async (ownerId) => [
+                    ownerId,
+                    await adminRepository.findAuthUserById(ownerId),
+                ])
+            ),
+            adminRepository.countByCourseIds('documents', courseIds),
+            adminRepository.countByCourseIds('syllabus_topics', courseIds),
+        ]);
+
+        const authById = new Map(authEntries);
+        const ownersById = new Map(
+            owners.map((owner) => [
+                owner.id,
+                {
+                    ...owner,
+                    email: authById.get(owner.id)?.email ?? null,
+                },
+            ])
+        );
 
         const courses = rows.map((course) => ({
             ...course,
             owner: ownersById.get(course.user_id) ?? null,
+            documents_count: documentsByCourse.get(course.id) ?? 0,
+            topics_count: topicsByCourse.get(course.id) ?? 0,
         }));
 
         return { courses, meta: buildPaginationMeta({ page, limit, total }) };

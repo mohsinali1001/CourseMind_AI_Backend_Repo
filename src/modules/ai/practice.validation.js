@@ -35,6 +35,7 @@ export const questionListSchema = z.object({
 export const generateFormatQuestionsSchema = z.object({
     topic_id: uuid,
     document_id: uuid,
+    idempotency_key: uuid.optional(),
     question_type: z.enum([
         'mcq',
         'true_false',

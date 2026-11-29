@@ -10,7 +10,7 @@ export const courseController = {
     },
 
     async getById(req, res) {
-        const course = await courseService.getById(context(req), req.validated.params.id);
+        const course = await courseService.getOwned(context(req), req.validated.params.id);
         return sendSuccess(res, course);
     },
 

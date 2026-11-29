@@ -85,7 +85,7 @@ describe('aiService.chat', () => {
         const sessionId = randomUUID();
         const mockCourse = { id: courseId, title: 'Data Structures', user_id: userId };
 
-        const getByIdSpy = vi.spyOn(courseService, 'getById').mockResolvedValue(mockCourse);
+        const getOwnedSpy = vi.spyOn(courseService, 'getOwned').mockResolvedValue(mockCourse);
         const postSpy = vi.spyOn(aiClient, 'post').mockResolvedValue({
             session_id: sessionId,
             message_id: randomUUID(),
@@ -116,7 +116,7 @@ describe('aiService.chat', () => {
 
         const res = await aiService.chat(ctx, courseId, payload);
 
-        expect(getByIdSpy).toHaveBeenCalledWith(ctx, courseId);
+        expect(getOwnedSpy).toHaveBeenCalledWith(ctx, courseId);
         expect(postSpy).toHaveBeenCalledWith(`/internal/courses/${courseId}/chat`, {
             user_id: userId,
             question: 'What is a binary search tree?',

@@ -1,6 +1,8 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { api, BASE, authHeader } from '../helpers/api.js';
 import { createTestUser, runId } from '../helpers/testUsers.js';
+import { mockAiService } from '../helpers/aiMock.js';
 
 describe('Admin routes: access control', () => {
     let student;
@@ -33,15 +35,25 @@ describe('Admin routes: data', () => {
     const uniqueTitle = `Admin Visible ${runId}`;
     let admin;
     let student;
+    let studentCourse;
 
     beforeAll(async () => {
         admin = await createTestUser({ label: 'boss', role: 'admin' });
         student = await createTestUser({ label: 'findme', fullName: uniqueName });
 
-        await api
+        const created = await api
             .post(`${BASE}/courses`)
             .set(authHeader(student.accessToken))
-            .send({ title: uniqueTitle, course_code: 'ADM-1' });
+            .send({ title: uniqueTitle, course_code: 'ADM-1', semester: 'Fall 2026' });
+
+        expect(created.status).toBe(201);
+        studentCourse = created.body.data;
+
+        const topicRes = await api
+            .post(`${BASE}/courses/${studentCourse.id}/topics`)
+            .set(authHeader(student.accessToken))
+            .send({ title: 'Binary Trees' });
+        expect(topicRes.status).toBe(201);
     });
 
     const asAdmin = (path) => api.get(`${BASE}${path}`).set(authHeader(admin.accessToken));
@@ -93,16 +105,26 @@ describe('Admin routes: data', () => {
         expect(JSON.stringify(res.body)).not.toMatch(/password/i);
     });
 
-    it("lists every user's courses with owner details", async () => {
+    it("lists every user's courses with owner details and document/topic counts", async () => {
         const res = await asAdmin(`/admin/courses?search=${encodeURIComponent(uniqueTitle)}`);
 
         expect(res.status).toBe(200);
         expect(res.body.data).toHaveLength(1);
         expect(res.body.data[0]).toMatchObject({
+            id: studentCourse.id,
             title: uniqueTitle,
+            course_code: 'ADM-1',
+            semester: 'Fall 2026',
             user_id: student.id,
-            owner: { id: student.id, full_name: uniqueName },
+            owner: {
+                id: student.id,
+                full_name: uniqueName,
+                email: student.email,
+            },
+            documents_count: 0,
+            topics_count: 1,
         });
+        expect(res.body.data[0].created_at).toBeTruthy();
     });
 
     it('validates pagination parameters', async () => {
@@ -119,4 +141,70 @@ describe('Admin routes: data', () => {
         expect(res.status).toBe(200);
         expect(res.body.data).toEqual([]);
     });
+});
+
+describe('Student routes: owner-only isolation from admin', () => {
+    let admin;
+    let owner;
+    let course;
+    let ai;
+
+    beforeAll(async () => {
+        admin = await createTestUser({ label: 'adm-iso', role: 'admin' });
+        owner = await createTestUser({ label: 'own-iso' });
+
+        const created = await api
+            .post(`${BASE}/courses`)
+            .set(authHeader(owner.accessToken))
+            .send({ title: `Owner Only ${runId}` });
+        expect(created.status).toBe(201);
+        course = created.body.data;
+
+        ai = mockAiService(({ url }) => {
+            if (String(url).includes('/sessions')) {
+                return {
+                    status: 200,
+                    body: { session_id: randomUUID(), total_questions: 1, questions: [] },
+                };
+            }
+            return { status: 200, body: { ok: true, topics: [] } };
+        });
+    });
+
+    afterAll(() => {
+        ai?.restore();
+    });
+
+    beforeEach(() => {
+        ai?.reset();
+    });
+
+    it.each([
+        ['GET', (id) => `/courses/${id}`, undefined, 200],
+        ['GET', (id) => `/courses/${id}/documents`, undefined, 200],
+        ['GET', (id) => `/courses/${id}/ml/readiness`, undefined, 200],
+        ['GET', (id) => `/courses/${id}/ai/agents/course-dashboard`, undefined, 200],
+        ['POST', (id) => `/courses/${id}/ai/practice/questions`, {}, 200],
+        ['POST', (id) => `/courses/${id}/ai/practice/formats/sessions`, { question_ids: [randomUUID()] }, 201],
+        ['GET', (id) => `/courses/${id}/practice/attempts`, undefined, 200],
+        ['GET', (id) => `/courses/${id}/ai/practice/past-paper/questions`, undefined, 200],
+    ])(
+        '%s %s returns 200/201 for owner and 404 for admin without calling AI',
+        async (method, buildPath, body, ownerStatus) => {
+            const path = `${BASE}${buildPath(course.id)}`;
+            const m = method.toLowerCase();
+
+            const ownerReq = api[m](path).set(authHeader(owner.accessToken));
+            const ownerRes = body !== undefined ? await ownerReq.send(body) : await ownerReq;
+            expect(ownerRes.status).toBe(ownerStatus);
+
+            ai.reset();
+
+            const adminReq = api[m](path).set(authHeader(admin.accessToken));
+            const adminRes = body !== undefined ? await adminReq.send(body) : await adminReq;
+            expect(adminRes.status).toBe(404);
+            expect(adminRes.body.error.code).toBe('NOT_FOUND');
+            expect(ai.calls).toHaveLength(0);
+        }
+    );
 });

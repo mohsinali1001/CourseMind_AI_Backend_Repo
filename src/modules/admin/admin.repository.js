@@ -29,6 +29,23 @@ export const adminRepository = {
         return count ?? 0;
     },
 
+    async countByCourseIds(table, courseIds) {
+        if (!courseIds.length) return new Map();
+
+        const counts = await Promise.all(
+            courseIds.map(async (courseId) => {
+                const { count, error } = await supabaseAdmin
+                    .from(table)
+                    .select('id', { count: 'exact', head: true })
+                    .eq('course_id', courseId);
+                if (error) throw new DatabaseError(error);
+                return [courseId, count ?? 0];
+            })
+        );
+
+        return new Map(counts);
+    },
+
     async findProfiles(db, { from, to, search }) {
         const pattern = buildSearchPattern(search);
 

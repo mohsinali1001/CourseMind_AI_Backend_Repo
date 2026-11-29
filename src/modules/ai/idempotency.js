@@ -25,18 +25,22 @@ export function deriveIdempotencyKey(
 ) {
     const bucket = Math.floor(now / 1000 / windowSeconds);
 
+    const hashInput = [
+        userId,
+        courseId,
+        payload.topic_id,
+        payload.document_id,
+        payload.number_of_questions,
+        payload.difficulty,
+        bucket,
+    ];
+
+    if (payload.question_type !== undefined) {
+        hashInput.push(payload.question_type);
+    }
+
     const hash = createHash('sha256')
-        .update(
-            JSON.stringify([
-                userId,
-                courseId,
-                payload.topic_id,
-                payload.document_id,
-                payload.number_of_questions,
-                payload.difficulty,
-                bucket,
-            ])
-        )
+        .update(JSON.stringify(hashInput))
         .digest();
 
     // Format 16 hash bytes as a UUID (version 5 layout) - the DB column is UUID.

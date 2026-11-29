@@ -11,7 +11,7 @@ export const aiService = {
     // ==========================================
 
     async getTopicStats(ctx, courseId) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.get(
             `/internal/courses/${course.id}/topic-stats`,
@@ -28,7 +28,7 @@ export const aiService = {
 
     async chat(ctx, courseId, payload) {
         // Verify that the authenticated user owns the course.
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.post(
             `/internal/courses/${course.id}/chat`,
@@ -45,7 +45,7 @@ export const aiService = {
 
 
     async listChatSessions(ctx, courseId) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.get(
             `/internal/courses/${course.id}/chat/sessions`,
@@ -58,7 +58,7 @@ export const aiService = {
 
 
     async getChatSession(ctx, courseId, sessionId) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.get(
             `/internal/courses/${course.id}/chat/sessions/${sessionId}`,
@@ -74,7 +74,7 @@ export const aiService = {
     // ==========================================
 
     async generateQuestions(ctx, courseId, payload) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.post(
             `/internal/courses/${course.id}/practice/generate`,
@@ -90,7 +90,7 @@ export const aiService = {
 
 
     async listQuestions(ctx, courseId, payload) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.post(
             `/internal/courses/${course.id}/practice/questions`,
@@ -103,7 +103,7 @@ export const aiService = {
 
 
     async startPractice(ctx, courseId, payload) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.post(
             `/internal/courses/${course.id}/practice/sessions`,
@@ -133,7 +133,7 @@ export const aiService = {
 
 
     async submitAttempt(ctx, courseId, sessionId, payload) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.post(
             `/internal/courses/${course.id}/practice/sessions/${sessionId}/attempts`,
@@ -150,7 +150,7 @@ export const aiService = {
     // ==========================================
 
     async getPracticeSessionReport(ctx, courseId, sessionId) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.post(
             `/internal/courses/${course.id}/practice/sessions/${sessionId}/report`,
@@ -166,20 +166,23 @@ export const aiService = {
     // ==========================================
 
     async generateFormatQuestions(ctx, courseId, payload) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.post(
             `/internal/courses/${course.id}/practice/formats/generate`,
             {
                 user_id: ctx.user.id,
                 ...payload,
+            },
+            {
+                timeoutMs: env.ai.mcqTimeoutMs,
             }
         );
     },
 
 
     async startFormatPractice(ctx, courseId, payload) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.post(
             `/internal/courses/${course.id}/practice/formats/sessions`,
@@ -192,7 +195,7 @@ export const aiService = {
 
 
     async submitFormatAttempt(ctx, courseId, sessionId, payload) {
-        const course = await courseService.getById(ctx, courseId);
+        const course = await courseService.getOwned(ctx, courseId);
 
         return aiClient.post(
             `/internal/courses/${course.id}/practice/formats/sessions/${sessionId}/attempts`,
