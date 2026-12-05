@@ -54,3 +54,5 @@ app.use('/api/v1', apiLimiter, routes);
 
 app.use(notFound);
 app.use(errorHandler);
+
+export default app;
