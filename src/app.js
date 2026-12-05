@@ -39,12 +39,24 @@ app.use(
 );
 
 app.use(helmet());
+const allowedOrigins = [
+    'http://localhost:5173',
+    'https://course-mind-ai-frontend-repo.vercel.app',
+];
+
 app.use(
     cors({
-        origin: env.clientUrls,
+        origin: (origin, callback) => {
+            if (!origin || allowedOrigins.includes(origin)) {
+                return callback(null, true);
+            }
+
+            return callback(new Error('Not allowed by CORS'));
+        },
         methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
         allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
         exposedHeaders: ['X-AI-Requests-Remaining', 'Idempotency-Key', 'X-Request-Id'],
+        credentials: true,
         maxAge: 600,
     })
 );
