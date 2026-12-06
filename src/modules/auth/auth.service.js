@@ -232,11 +232,14 @@ export const authService = {
     },
 
     async forgotPassword({ email }) {
+        const redirectTo = env.auth.passwordResetRedirectUrl;
+        logger.debug({ redirectTo }, 'Sending password reset email');
+
         try {
             const { error } = await createAnonClient().auth.resetPasswordForEmail(
                 email,
                 {
-                    redirectTo: env.auth.passwordResetRedirectUrl,
+                    redirectTo,
                 }
             );
 

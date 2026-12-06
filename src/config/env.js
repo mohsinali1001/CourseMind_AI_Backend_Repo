@@ -24,6 +24,32 @@ const isTest = nodeEnv === 'test';
 
 const defaultLogLevel = isTest ? 'silent' : isProduction ? 'info' : 'debug';
 
+const configuredPasswordResetRedirectUrl =
+    process.env.PASSWORD_RESET_REDIRECT_URL?.trim();
+const defaultPasswordResetRedirectUrl =
+    `${(process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim()}/reset-password`;
+const passwordResetRedirectUrl =
+    configuredPasswordResetRedirectUrl || defaultPasswordResetRedirectUrl;
+
+function sanitizeUrlForLog(rawUrl) {
+    try {
+        const parsed = new URL(rawUrl);
+        return `${parsed.origin}${parsed.pathname}`;
+    } catch {
+        return rawUrl;
+    }
+}
+
+if (!isTest) {
+    const safeRedirectUrl = sanitizeUrlForLog(passwordResetRedirectUrl);
+    if (!configuredPasswordResetRedirectUrl) {
+        console.warn(
+            `[env] PASSWORD_RESET_REDIRECT_URL is not set; falling back to ${safeRedirectUrl}`
+        );
+    }
+    console.info(`[env] Password reset redirect URL: ${safeRedirectUrl}`);
+}
+
 export const env = Object.freeze({
     nodeEnv,
     isProduction,
@@ -44,9 +70,7 @@ export const env = Object.freeze({
     }),
 
     auth: Object.freeze({
-        passwordResetRedirectUrl:
-            process.env.PASSWORD_RESET_REDIRECT_URL ||
-            `${(process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim()}/reset-password`,
+        passwordResetRedirectUrl,
     }),
 
     // AI Service Configuration

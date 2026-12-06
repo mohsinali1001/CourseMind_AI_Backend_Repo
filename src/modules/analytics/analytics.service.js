@@ -160,7 +160,7 @@ export const analyticsService = {
             `/internal/courses/${course.id}/topics/${topicId}/material`,
             payload,
             {
-                user_id: ctx.user.id
+                query: { user_id: ctx.user.id }
             }
         );
     },

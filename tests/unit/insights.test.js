@@ -154,3 +154,23 @@ describe('F-05 chat options', () => {
         expect(sent.depth).toBe('detailed');
     });
 });
+
+describe('analyticsService.createMaterialLink', () => {
+    it('passes user_id in { query } and forwards payload without user_id', async () => {
+        const payload = {
+            chunk_id: randomUUID(),
+            method: 'ai',
+            similarity: 0.6627,
+        };
+
+        await analyticsService.createMaterialLink(ctx, COURSE, TOPIC, payload);
+
+        expect(getOwned).toHaveBeenCalledWith(ctx, COURSE);
+        expect(aiPost).toHaveBeenCalledWith(
+            `/internal/courses/${COURSE}/topics/${TOPIC}/material`,
+            payload,
+            { query: { user_id: USER } }
+        );
+        expect(aiPost.mock.calls[0][1]).not.toHaveProperty('user_id');
+    });
+});
