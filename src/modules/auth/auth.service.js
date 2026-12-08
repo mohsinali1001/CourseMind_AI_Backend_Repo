@@ -105,6 +105,49 @@ function mapAuthError(error) {
     return new BadRequestError(error.message);
 }
 
+/** Verifies either a recovery token_hash (OTP) or an access_token JWT via Supabase Auth. */
+async function verifyRecoveryUser({ token_hash, access_token }) {
+    if (!token_hash && !access_token) {
+        throw new UnauthorizedError(
+            'Invalid or expired recovery token',
+            ERROR_CODES.INVALID_TOKEN
+        );
+    }
+
+    if (token_hash && access_token) {
+        throw new BadRequestError('Provide either token_hash or access_token, not both');
+    }
+
+    const anonClient = createAnonClient();
+    const method = access_token ? 'access_token' : 'token_hash';
+    const { data, error } = access_token
+        ? await anonClient.auth.getUser(access_token)
+        : await anonClient.auth.verifyOtp({
+              token_hash,
+              type: 'recovery',
+          });
+
+    if (error || !data?.user?.id) {
+        if (error?.code === 'user_banned' || /user is banned/i.test(error?.message ?? '')) {
+            throw new ForbiddenError(
+                'Your account has been suspended. Please contact an administrator.',
+                ERROR_CODES.ACCOUNT_SUSPENDED
+            );
+        }
+
+        logger.warn(
+            { method, error: error?.message, code: error?.code },
+            'Password reset token verification failed'
+        );
+        throw new UnauthorizedError(
+            'Invalid or expired recovery token',
+            ERROR_CODES.INVALID_TOKEN
+        );
+    }
+
+    return data.user;
+}
+
 export const authService = {
     async register({ email, password, full_name }) {
         const { data, error } = await createAnonClient().auth.signUp({
@@ -266,23 +309,13 @@ export const authService = {
         };
     },
 
-    async resetPassword({ token_hash, password }) {
-        // 1. Verify the recovery token hash with Supabase
-        const { data, error } = await createAnonClient().auth.verifyOtp({
-            token_hash,
-            type: 'recovery',
-        });
-
-        if (error || !data?.user) {
-            logger.warn({ error: error?.message, code: error?.code }, 'Password reset token verification failed');
-            throw new UnauthorizedError(
-                'Invalid or expired recovery token',
-                ERROR_CODES.INVALID_TOKEN
-            );
-        }
+    async resetPassword({ token_hash, access_token, password }) {
+        // 1. Verify the recovery credential with Supabase Auth
+        const verifiedUser = await verifyRecoveryUser({ token_hash, access_token });
+        const userId = verifiedUser.id;
 
         // 2. Reject suspended accounts
-        const profile = await authRepository.findProfileById(supabaseAdmin, data.user.id);
+        const profile = await authRepository.findProfileById(supabaseAdmin, userId);
         if (profile && profile.account_status === ACCOUNT_STATUS.SUSPENDED) {
             throw new ForbiddenError(
                 'Your account has been suspended. Please contact an administrator.',
@@ -292,18 +325,21 @@ export const authService = {
 
         // 3. Update the user password in Supabase
         const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(
-            data.user.id,
+            userId,
             { password }
         );
 
         if (updateError) {
-            logger.error({ error: updateError.message, userId: data.user.id }, 'Password update failed');
+            logger.error({ error: updateError.message, userId }, 'Password update failed');
             if (updateError.code === 'weak_password' || /weak/i.test(updateError.message)) {
                 throw new ValidationError('Password is too weak', [
                     { location: 'body', field: 'password', message: updateError.message },
                 ]);
             }
-            if (/same_password|same password/i.test(updateError.message)) {
+            if (
+                updateError.code === 'same_password' ||
+                /same_password|same password/i.test(updateError.message)
+            ) {
                 throw new ValidationError('New password cannot be the same as old password', [
                     {
                         location: 'body',

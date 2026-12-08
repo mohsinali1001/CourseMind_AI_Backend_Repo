@@ -92,7 +92,29 @@ export const forgotPasswordSchema = z.object({
 
 export const resetPasswordSchema = z
     .object({
-        token_hash: z.string().trim().min(1, 'Token hash is required'),
+        token_hash: z.string().trim().min(1, 'Token hash is required').optional(),
+        access_token: z.string().trim().min(1, 'Access token is required').optional(),
         password: passwordSchema,
     })
-    .strict();
+    .strict()
+    .superRefine((data, ctx) => {
+        const hasTokenHash = Boolean(data.token_hash);
+        const hasAccessToken = Boolean(data.access_token);
+
+        if (!hasTokenHash && !hasAccessToken) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['token_hash'],
+                message: 'Either token_hash or access_token is required',
+            });
+            return;
+        }
+
+        if (hasTokenHash && hasAccessToken) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['access_token'],
+                message: 'Provide either token_hash or access_token, not both',
+            });
+        }
+    });

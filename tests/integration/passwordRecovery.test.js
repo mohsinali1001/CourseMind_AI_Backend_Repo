@@ -100,6 +100,30 @@ describe('POST /auth/reset-password', () => {
         expect(res.body.error.code).toBe('INVALID_TOKEN');
     });
 
+    it('rejects an invalid or expired access_token with 401 INVALID_TOKEN', async () => {
+        const res = await api
+            .post(`${BASE}/auth/reset-password`)
+            .send({ access_token: 'invalid.jwt.token', password: 'ValidPassword123' });
+
+        expect(res.status).toBe(401);
+        expect(res.body.success).toBe(false);
+        expect(res.body.error.code).toBe('INVALID_TOKEN');
+    });
+
+    it('rejects supplying both token_hash and access_token with 400 VALIDATION_ERROR', async () => {
+        const res = await api
+            .post(`${BASE}/auth/reset-password`)
+            .send({
+                token_hash: 'sample-token-hash',
+                access_token: 'sample-access-token',
+                password: 'ValidPassword123',
+            });
+
+        expect(res.status).toBe(400);
+        expect(res.body.success).toBe(false);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    });
+
     it('rejects unexpected extra fields with 400 due to strict schema', async () => {
         const res = await api
             .post(`${BASE}/auth/reset-password`)
